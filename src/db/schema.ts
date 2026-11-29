@@ -444,9 +444,13 @@ export const forumPosts = pgTable('forum_posts', {
   authorLevel: integer('author_level').default(1).notNull(),
   title: text('title').notNull(),
   content: text('content').notNull(),
+  category: text('category').default('Umum').notNull(),
   tags: jsonb('tags').default('[]').notNull(),
   upvotes: integer('upvotes').default(0).notNull(),
   isHot: boolean('is_hot').default(false).notNull(),
+  isSolved: boolean('is_solved').default(false).notNull(),
+  isReported: boolean('is_reported').default(false).notNull(),
+  reportReason: text('report_reason'),
   createdAt: timestamp('created_at').defaultNow(),
 }, (t) => [
   index('forum_posts_post_id_idx').on(t.postId),

@@ -1,5 +1,5 @@
 import { db } from "../../db/index.js";
-import { labChallenges, labSubmissions, users, walletLedger } from "../../db/schema.js";
+import { labChallenges, labSubmissions, notifications, users, walletLedger } from "../../db/schema.js";
 import { and, desc, eq } from "drizzle-orm";
 import { Type } from "@google/genai";
 import { getGeminiClient } from "./aiService.js";
@@ -7,14 +7,7 @@ import { AI_MODELS } from "../config/aiConfig.js";
 import { UserRepository } from "../repositories/UserRepository.js";
 import { NotificationRepository } from "../repositories/NotificationRepository.js";
 import { ensureSeeded } from "../db/seedData.js";
-
-function computeLeagueTier(weeklyXp: number): string {
-  if (weeklyXp >= 1800) return "grandmaster";
-  if (weeklyXp >= 1100) return "platinum";
-  if (weeklyXp >= 600) return "gold";
-  if (weeklyXp >= 250) return "silver";
-  return "bronze";
-}
+import { computeLeagueTier, computeLevelFromXp, mergeSkillEntries } from "../utils/helpers.js";
 
 export class LabService {
   static async listChallenges(uid: string) {
@@ -209,90 +202,94 @@ ATURAN PENILAIAN:
     const finalScore = Math.max(0, Math.min(100, Math.round(Number(parsed.score) || 0)));
     const passed = typeof parsed.passed === "boolean" ? parsed.passed && finalScore >= 75 : finalScore >= 75;
 
-    // Check if user already passed before to avoid infinite farm while still rewarding practice
-    const prevPassed = await db
-      .select({ id: labSubmissions.id })
-      .from(labSubmissions)
-      .where(
-        and(
-          eq(labSubmissions.userId, userRow.id),
-          eq(labSubmissions.challengeId, challenge.challengeId),
-          eq(labSubmissions.passed, true)
+    const { inserted, earnedXp, earnedGems } = await db.transaction(async (tx) => {
+      const [lockedUser] = await tx.select().from(users).where(eq(users.id, userRow.id)).for("update");
+      const effectiveUser = lockedUser || userRow;
+
+      // Check if user already passed before inside transaction to prevent double first-pass grants
+      const prevPassed = await tx
+        .select({ id: labSubmissions.id })
+        .from(labSubmissions)
+        .where(
+          and(
+            eq(labSubmissions.userId, effectiveUser.id),
+            eq(labSubmissions.challengeId, challenge.challengeId),
+            eq(labSubmissions.passed, true)
+          )
         )
-      )
-      .limit(1);
+        .limit(1);
 
-    const isFirstPass = passed && prevPassed.length === 0;
-    const earnedXp = isFirstPass ? challenge.xpReward : passed ? 40 : 15;
-    const earnedGems = isFirstPass ? challenge.gemsReward : passed ? 5 : 0;
+      const isFirstPass = passed && prevPassed.length === 0;
+      const txEarnedXp = isFirstPass ? challenge.xpReward : passed ? 40 : 15;
+      const txEarnedGems = isFirstPass ? challenge.gemsReward : passed ? 5 : 0;
 
-    const [inserted] = await db
-      .insert(labSubmissions)
-      .values({
-        userId: userRow.id,
-        challengeId: challenge.challengeId,
-        codeOrAnswer: answer,
-        testPassedCount: testPassed,
-        testTotalCount: testTotal,
-        score: finalScore,
-        rubricScores: Array.isArray(parsed.rubricScores) ? parsed.rubricScores : [],
-        aiFeedback: parsed.aiFeedback || "Evaluasi selesai. Periksa rincian rubrik di bawah.",
-        strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
-        improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
-        refactoredSnippet: parsed.refactoredSnippet || null,
-        passed,
-        earnedXp,
-        earnedGems,
-      })
-      .returning();
+      const [createdSub] = await tx
+        .insert(labSubmissions)
+        .values({
+          userId: effectiveUser.id,
+          challengeId: challenge.challengeId,
+          codeOrAnswer: answer,
+          testPassedCount: testPassed,
+          testTotalCount: testTotal,
+          score: finalScore,
+          rubricScores: Array.isArray(parsed.rubricScores) ? parsed.rubricScores : [],
+          aiFeedback: parsed.aiFeedback || "Evaluasi selesai. Periksa rincian rubrik di bawah.",
+          strengths: Array.isArray(parsed.strengths) ? parsed.strengths : [],
+          improvements: Array.isArray(parsed.improvements) ? parsed.improvements : [],
+          refactoredSnippet: parsed.refactoredSnippet || null,
+          passed,
+          earnedXp: txEarnedXp,
+          earnedGems: txEarnedGems,
+        })
+        .returning();
 
-    const newXp = userRow.xp + earnedXp;
-    const newWeeklyXp = (userRow.weeklyXp || 0) + earnedXp;
-    const newGems = userRow.gems + earnedGems;
-    const newLevel = Math.max(userRow.level, Math.floor(newXp / 500) + 1);
-    const newTier = computeLeagueTier(newWeeklyXp);
+      const newXp = effectiveUser.xp + txEarnedXp;
+      const newWeeklyXp = (effectiveUser.weeklyXp || 0) + txEarnedXp;
+      const newGems = effectiveUser.gems + txEarnedGems;
+      const newLevel = computeLevelFromXp(newXp, effectiveUser.level);
+      const newTier = computeLeagueTier(newWeeklyXp);
 
-    // Merge newly verified lab skills on first pass
-    const currentSkills = Array.isArray(userRow.skills) ? [...userRow.skills] : [];
-    if (passed && Array.isArray(challenge.skills)) {
-      for (const sk of challenge.skills as string[]) {
-        if (!currentSkills.some((s) => String(s).toLowerCase() === sk.toLowerCase())) {
-          currentSkills.push(sk);
-        }
+      const currentSkills = passed && Array.isArray(challenge.skills)
+        ? mergeSkillEntries(effectiveUser.skills, challenge.skills as string[])
+        : Array.isArray(effectiveUser.skills)
+          ? effectiveUser.skills
+          : [];
+
+      await tx
+        .update(users)
+        .set({
+          xp: newXp,
+          weeklyXp: newWeeklyXp,
+          gems: newGems,
+          level: newLevel,
+          leagueTier: newTier,
+          skills: currentSkills,
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, effectiveUser.id));
+
+      if (txEarnedGems > 0) {
+        await tx.insert(walletLedger).values({
+          userId: effectiveUser.id,
+          currency: "gems",
+          delta: txEarnedGems,
+          balanceAfter: newGems,
+          reason: `Lulus Interactive Lab: ${challenge.title}`,
+          referenceId: `lab_${createdSub.id}`,
+        });
       }
-    }
 
-    await db
-      .update(users)
-      .set({
-        xp: newXp,
-        weeklyXp: newWeeklyXp,
-        gems: newGems,
-        level: newLevel,
-        leagueTier: newTier,
-        skills: currentSkills,
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userRow.id));
+      if (isFirstPass) {
+        await tx.insert(notifications).values({
+          userId: effectiveUser.id,
+          text: `Lulus Lab "${challenge.title}" dengan skor ${finalScore}/100! +${txEarnedXp} XP & +${txEarnedGems} Gems.`,
+          type: "reward",
+          read: false,
+        });
+      }
 
-    if (earnedGems > 0) {
-      await db.insert(walletLedger).values({
-        userId: userRow.id,
-        currency: "gems",
-        delta: earnedGems,
-        balanceAfter: newGems,
-        reason: `Lulus Interactive Lab: ${challenge.title}`,
-        referenceId: `lab_${inserted.id}`,
-      });
-    }
-
-    if (isFirstPass) {
-      await NotificationRepository.addNotification(
-        userRow.id,
-        `Lulus Lab "${challenge.title}" dengan skor ${finalScore}/100! +${earnedXp} XP & +${earnedGems} Gems.`,
-        "reward"
-      );
-    }
+      return { inserted: createdSub, earnedXp: txEarnedXp, earnedGems: txEarnedGems };
+    });
 
     const profile = await UserRepository.getFullProfile(uid);
 

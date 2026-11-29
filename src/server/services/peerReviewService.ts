@@ -2,16 +2,9 @@ import { db } from "../../db/index.js";
 import { peerReviews, projectSubmissions, users, notifications } from "../../db/schema.js";
 import { and, desc, eq, ne, sql } from "drizzle-orm";
 import { UserRepository } from "../repositories/UserRepository.js";
+import { computeLeagueTier, computeLevelFromXp, sanitizePlainText } from "../utils/helpers.js";
 
 const DAILY_PEER_REVIEW_XP_CAP = 225; // max 3 rewarded reviews/day * 75 XP
-
-function computeLeagueTier(weeklyXp: number): string {
-  if (weeklyXp >= 1800) return "grandmaster";
-  if (weeklyXp >= 1100) return "platinum";
-  if (weeklyXp >= 600) return "gold";
-  if (weeklyXp >= 250) return "silver";
-  return "bronze";
-}
 
 export class PeerReviewService {
   static async getQueue(uid: string) {
@@ -121,56 +114,64 @@ export class PeerReviewService {
       throw new Error("Anda tidak dapat mereview proyek milik Anda sendiri.");
     }
 
-    const [existingReview] = await db
-      .select()
-      .from(peerReviews)
-      .where(and(eq(peerReviews.submissionId, submissionId), eq(peerReviews.reviewerUserId, me.id)));
+    const earnedXp = await db.transaction(async (tx) => {
+      const [lockedMe] = await tx.select().from(users).where(eq(users.id, me.id)).for("update");
+      const actor = lockedMe || me;
 
-    if (existingReview) {
-      throw new Error("Anda sudah pernah memberikan peer review pada proyek ini.");
-    }
+      const [existingReview] = await tx
+        .select()
+        .from(peerReviews)
+        .where(and(eq(peerReviews.submissionId, submissionId), eq(peerReviews.reviewerUserId, actor.id)));
 
-    await db.insert(peerReviews).values({
-      submissionId,
-      reviewerUserId: me.id,
-      score: boundedScore,
-      rubricBreakdown: Array.isArray(body.rubricBreakdown) ? body.rubricBreakdown : [],
-      feedback: cleanFeedback,
-    });
+      if (existingReview) {
+        throw new Error("Anda sudah pernah memberikan peer review pada proyek ini.");
+      }
 
-    // Calculate daily earned peer-review XP
-    const [todayRow] = await db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(peerReviews)
-      .where(
-        and(
-          eq(peerReviews.reviewerUserId, me.id),
-          sql`${peerReviews.createdAt} >= date_trunc('day', now())`
-        )
-      );
+      await tx.insert(peerReviews).values({
+        submissionId,
+        reviewerUserId: actor.id,
+        score: boundedScore,
+        rubricBreakdown: Array.isArray(body.rubricBreakdown) ? body.rubricBreakdown : [],
+        feedback: sanitizePlainText(cleanFeedback, 1500),
+      });
 
-    const todayCount = Number(todayRow?.total) || 1;
-    const earnedXp = todayCount * 75 <= DAILY_PEER_REVIEW_XP_CAP ? 75 : 0;
+      // Calculate daily earned peer-review XP inside WIB day boundary
+      const [todayRow] = await tx
+        .select({ total: sql<number>`count(*)::int` })
+        .from(peerReviews)
+        .where(
+          and(
+            eq(peerReviews.reviewerUserId, actor.id),
+            sql`${peerReviews.createdAt} >= (date_trunc('day', now() AT TIME ZONE 'Asia/Jakarta') AT TIME ZONE 'Asia/Jakarta')`
+          )
+        );
 
-    if (earnedXp > 0) {
-      const nextXp = (me.xp || 0) + earnedXp;
-      const nextWeekly = (me.weeklyXp || 0) + earnedXp;
-      await db
-        .update(users)
-        .set({
-          xp: nextXp,
-          weeklyXp: nextWeekly,
-          leagueTier: computeLeagueTier(nextWeekly),
-          updatedAt: new Date(),
-        })
-        .where(eq(users.id, me.id));
-    }
+      const todayCount = Number(todayRow?.total) || 1;
+      const awardedXp = todayCount * 75 <= DAILY_PEER_REVIEW_XP_CAP ? 75 : 0;
 
-    await db.insert(notifications).values({
-      userId: targetSub.userId,
-      text: `🔍 Proyek '${targetSub.courseId}' Anda mendapat Peer Review baru dengan skor ${boundedScore}/100.`,
-      type: "system",
-      read: false,
+      if (awardedXp > 0) {
+        const nextXp = (actor.xp || 0) + awardedXp;
+        const nextWeekly = (actor.weeklyXp || 0) + awardedXp;
+        await tx
+          .update(users)
+          .set({
+            xp: nextXp,
+            weeklyXp: nextWeekly,
+            level: computeLevelFromXp(nextXp, actor.level),
+            leagueTier: computeLeagueTier(nextWeekly),
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, actor.id));
+      }
+
+      await tx.insert(notifications).values({
+        userId: targetSub.userId,
+        text: `🔍 Proyek '${targetSub.courseId}' Anda mendapat Peer Review baru dengan skor ${boundedScore}/100.`,
+        type: "system",
+        read: false,
+      });
+
+      return awardedXp;
     });
 
     const profile = await UserRepository.getFullProfile(uid);

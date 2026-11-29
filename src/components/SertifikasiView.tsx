@@ -3,7 +3,7 @@ import { Course, Profile, MentorReview, CertificateRecord } from "../types";
 import { Award, Sparkles, Download, Share2, ExternalLink, Code, CheckCircle2, ShieldCheck, Search, FileCheck, Lock, AlertCircle, Check, FileText } from "lucide-react";
 import { getCourseTemplates } from "./sertifikasi/sertifikasiTemplates";
 import { playSound } from "../utils/sound";
-import { aiApi } from "../api/apiClient";
+import { aiApi, apiClient } from "../api/apiClient";
 import { AutoCvModal } from "./AutoCvModal";
 import { PeerReviewPanel } from "./sertifikasi/PeerReviewPanel";
 
@@ -50,6 +50,7 @@ export function SertifikasiView({
   const [lookupCode, setLookupCode] = useState("");
   const [lookupResult, setLookupResult] = useState<any | null>(null);
   const [lookupSearched, setLookupSearched] = useState(false);
+  const [lookingUp, setLookingUp] = useState(false);
 
   // Portfolio & Submission Controlled Fields
   const [liveDemoUrl, setLiveDemoUrl] = useState("");
@@ -74,14 +75,17 @@ export function SertifikasiView({
   const isProjectPassed = currentReview?.status === "PASS" || profile.certifiedCourses?.includes(activeCourse.id);
   const canIssueCertificate = isCourseProgressComplete && isProjectPassed;
 
-  const handleVerifyLookup = () => {
-    if (!lookupCode.trim()) return;
+  const handleVerifyLookup = async () => {
+    const trimmed = lookupCode.trim();
+    if (!trimmed || lookingUp) return;
     setLookupSearched(true);
-    const code = lookupCode.trim().toUpperCase();
+    setLookingUp(true);
+    const code = trimmed.toUpperCase();
 
-    // Check in user certificates or mock match
-    const foundInProfile = profile.certificates?.find(c => c.verificationCode.toUpperCase() === code || c.id.toUpperCase() === code);
-    
+    const foundInProfile = profile.certificates?.find(
+      (c) => c.verificationCode.toUpperCase() === code || c.id.toUpperCase() === code
+    );
+
     if (foundInProfile) {
       setLookupResult({
         isValid: true,
@@ -90,23 +94,36 @@ export function SertifikasiView({
         courseTitle: foundInProfile.courseTitle,
         partner: foundInProfile.partner,
         issueDate: foundInProfile.issueDate,
-        score: foundInProfile.score
+        score: foundInProfile.score,
       });
+      setLookingUp(false);
       playSound("levelUp");
-    } else if (code.startsWith("SKILLORA") || code.startsWith("CERT")) {
-      setLookupResult({
-        isValid: true,
-        code: code,
-        recipientName: profile.name,
-        courseTitle: activeCourse.title,
-        partner: activeCourse.partner,
-        issueDate: "22 Juli 2026",
-        score: 95
-      });
-      playSound("levelUp");
-    } else {
+      return;
+    }
+
+    try {
+      const res = await apiClient.get<{ certificate?: any }>(`/public/certificates/${encodeURIComponent(trimmed)}`);
+      const cert = res?.certificate;
+      if (cert) {
+        setLookupResult({
+          isValid: true,
+          code: cert.verificationCode || cert.certificateId,
+          recipientName: cert.recipientName,
+          courseTitle: cert.courseTitle || cert.courseId,
+          partner: cert.partner || "Skillora Academy",
+          issueDate: cert.issuedAt ? String(cert.issuedAt).split("T")[0] : "-",
+          score: cert.score || 85,
+        });
+        playSound("levelUp");
+      } else {
+        setLookupResult({ isValid: false, code });
+        playSound("wrong");
+      }
+    } catch {
       setLookupResult({ isValid: false, code });
       playSound("wrong");
+    } finally {
+      setLookingUp(false);
     }
   };
 
@@ -439,9 +456,10 @@ export function SertifikasiView({
               />
               <button
                 onClick={handleVerifyLookup}
-                className="px-5 py-3 bg-amber-500 hover:bg-amber-600 text-slate-950 font-black text-xs rounded-xl transition-all cursor-pointer"
+                disabled={lookingUp || !lookupCode.trim()}
+                className="px-5 py-3 bg-amber-500 hover:bg-amber-600 disabled:opacity-60 text-slate-950 font-black text-xs rounded-xl transition-all cursor-pointer"
               >
-                Cek Keabsahan
+                {lookingUp ? "Memeriksa..." : "Cek Keabsahan"}
               </button>
             </div>
 
@@ -451,7 +469,7 @@ export function SertifikasiView({
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 text-emerald-400 font-bold text-sm">
                       <CheckCircle2 className="w-5 h-5" />
-                      <span>SERTIFIKAT SAH & TERVERIFIKASI SKILLORA</span>
+                      <span>SERTIFIKAT SAH &amp; TERVERIFIKASI SKILLORA</span>
                     </div>
                     <div className="grid grid-cols-2 gap-2 text-xs text-slate-300 pt-1">
                       <div>Pemilik: <strong className="text-white">{lookupResult.recipientName}</strong></div>
@@ -459,7 +477,7 @@ export function SertifikasiView({
                       <div>Mitra: <strong className="text-white">{lookupResult.partner}</strong></div>
                       <div>Tanggal: <strong className="text-white">{lookupResult.issueDate}</strong></div>
                       <div>Kode Unik: <span className="font-mono text-emerald-400 font-bold">{lookupResult.code}</span></div>
-                      <div>Nilai: <strong className="text-amber-400">{lookupResult.score}/100 (GRADE A)</strong></div>
+                      <div>Nilai: <strong className="text-amber-400">{lookupResult.score}/100 ({lookupResult.score >= 90 ? "GRADE A+" : lookupResult.score >= 80 ? "GRADE A" : "GRADE B+"})</strong></div>
                     </div>
                   </div>
                 ) : (

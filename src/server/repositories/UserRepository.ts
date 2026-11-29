@@ -18,6 +18,7 @@ import { eq, desc } from "drizzle-orm";
 import { NotificationRepository } from "./NotificationRepository.js";
 import { safeParse } from "../../utils/safeJson.js";
 import { ensureSchema } from "../db/ensureSchema.js";
+import { getDaysUntilMondayReset, getJakartaDateStr } from "../utils/helpers.js";
 
 const inflightUsers = new Map<string, Promise<any>>();
 
@@ -167,10 +168,10 @@ export class UserRepository {
     }
 
     const lastActiveDate = new Date(userRow.lastActive);
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const last = new Date(lastActiveDate.getFullYear(), lastActiveDate.getMonth(), lastActiveDate.getDate());
+    const todayWib = getJakartaDateStr(now);
+    const lastWib = Number.isNaN(lastActiveDate.getTime()) ? todayWib : getJakartaDateStr(lastActiveDate);
 
-    const diffTime = today.getTime() - last.getTime();
+    const diffTime = Date.parse(`${todayWib}T00:00:00Z`) - Date.parse(`${lastWib}T00:00:00Z`);
     const diffDays = Math.round(diffTime / (1000 * 60 * 60 * 24));
 
     if (diffDays === 1) {
@@ -279,7 +280,7 @@ export class UserRepository {
           .set({
             current: updatedCurrent,
             unlocked: ach.unlocked || shouldUnlock,
-            unlockedAt: shouldUnlock ? new Date().toISOString().split("T")[0] : ach.unlockedAt,
+            unlockedAt: shouldUnlock ? getJakartaDateStr() : ach.unlockedAt,
           })
           .where(eq(userAchievements.id, ach.id));
       }
@@ -437,7 +438,7 @@ export class UserRepository {
       (!updatedUserRow.subscriptionExpiresAt || updatedUserRow.subscriptionExpiresAt.getTime() > Date.now());
 
     const milestones = [
-      { id: 1, name: "Selesaikan Latihan & Kuis (Dapatkan XP)", status: updatedUserRow.xp > 0 ? "completed" : "current", date: updatedUserRow.xp > 0 ? "2026-06-30" : null },
+      { id: 1, name: "Selesaikan Latihan & Kuis (Dapatkan XP)", status: updatedUserRow.xp > 0 ? "completed" : "current", date: updatedUserRow.xp > 0 ? getJakartaDateStr() : null },
       { id: 2, name: "Sertifikasi Projek Pertama (Evaluasi Mentor/AI)", status: certifiedCourses.length > 0 ? "completed" : updatedUserRow.xp > 0 ? "current" : "upcoming", date: null },
       { id: 3, name: "Kolaborasi Tim Projek Industri Riil", status: ["collaborating", "applied", "hired"].includes(updatedUserRow.careerStage) ? "completed" : "upcoming", date: null },
       { id: 4, name: "Matchmaking & Profiling Bursa Kerja", status: ["applied", "hired"].includes(updatedUserRow.careerStage) ? "completed" : "upcoming", date: null },
@@ -525,6 +526,7 @@ export class UserRepository {
       level: users.level,
       xp: users.xp,
       weeklyXp: users.weeklyXp,
+      streak: users.streak,
       role: users.role,
     };
 
@@ -535,12 +537,15 @@ export class UserRepository {
     ]);
 
     const mapEntry = (u: typeof weeklyRows[number], index: number) => ({
+      userId: String(u.id),
       rank: index + 1,
       name: u.name,
       avatar: u.avatar || "🦁",
       level: u.level,
+      levelTitle: u.role || "Pelajar Siap Kerja",
       xp: u.xp,
       weeklyXp: u.weeklyXp,
+      streak: u.streak || 0,
       title: u.role || "Pelajar Siap Kerja",
       isCurrentUser: u.id === currentUserRow.id,
     });
@@ -548,7 +553,7 @@ export class UserRepository {
     return {
       weekly: weeklyRows.map(mapEntry),
       allTime: allTimeRows.map(mapEntry),
-      resetDaysRemaining: 3,
+      resetDaysRemaining: getDaysUntilMondayReset(),
     };
   }
 }

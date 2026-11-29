@@ -42,6 +42,33 @@ router.post("/jobs/apply", requireRegistered, async (req: AuthenticatedRequest, 
   }
 });
 
+router.get("/jobs/my-pipeline", requireAuth, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const pipeline = await JobService.getCandidatePipeline(req.userId!);
+    return res.json({ success: true, data: pipeline });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: { code: "SERVER_ERROR", message: err.message },
+    });
+  }
+});
+
+router.post("/jobs/invitations/:id/respond", requireRegistered, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const invitationId = Number(req.params.id);
+    const status = req.body?.status as "accepted" | "declined";
+    const result = await JobService.respondInvitation(req.userId!, invitationId, status);
+    return res.json({ success: true, data: result });
+  } catch (err: any) {
+    const status = err.message?.includes("Akses ditolak") ? 403 : 400;
+    return res.status(status).json({
+      success: false,
+      error: { code: status === 403 ? "FORBIDDEN" : "BAD_REQUEST", message: err.message },
+    });
+  }
+});
+
 // Recruiter / HRD Portal routes
 router.get("/recruiter/overview", requireAccountRole("recruiter", "admin"), async (req: AuthenticatedRequest, res: Response) => {
   try {

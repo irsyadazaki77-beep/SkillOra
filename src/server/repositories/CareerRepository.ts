@@ -349,7 +349,7 @@ export class CareerRepository {
   }
 
   static async inviteTalent(
-    recruiterRow: { id: number; name: string },
+    recruiterRow: { id: number; name: string; uid?: string; companyId?: number | null },
     candidateId: number,
     data: { jobTitle: string; message: string; companyName?: string }
   ) {
@@ -360,9 +360,17 @@ export class CareerRepository {
       .limit(1);
     if (!candidate) throw new Error("Kandidat tidak ditemukan.");
 
-    const company = await db.query.companies.findFirst({
-      where: eq(companies.ownerUid, String(recruiterRow.id)),
-    });
+    let company = null;
+    if (recruiterRow.companyId) {
+      company = await db.query.companies.findFirst({
+        where: eq(companies.id, recruiterRow.companyId),
+      });
+    }
+    if (!company && recruiterRow.uid) {
+      company = await db.query.companies.findFirst({
+        where: eq(companies.ownerUid, recruiterRow.uid),
+      });
+    }
     const resolvedCompany = data.companyName?.trim() || company?.name || "Perusahaan Mitra SkillOra";
 
     const [created] = await db
@@ -391,5 +399,138 @@ export class CareerRepository {
       jobTitle: created.jobTitle,
       status: created.status,
     };
+  }
+
+  static async getCandidatePipeline(dbUserId: number) {
+    const [appRows, invRows, allJobs] = await Promise.all([
+      db
+        .select()
+        .from(jobApplications)
+        .where(eq(jobApplications.userId, dbUserId))
+        .orderBy(desc(jobApplications.updatedAt)),
+      db
+        .select()
+        .from(talentInvitations)
+        .where(eq(talentInvitations.candidateUserId, dbUserId))
+        .orderBy(desc(talentInvitations.createdAt)),
+      db.select().from(jobs),
+    ]);
+
+    const jobMap = new Map(allJobs.map((j) => [j.jobId, j]));
+    const recruiterIds = Array.from(new Set(invRows.map((i) => i.recruiterUserId)));
+    const recruiterUsers =
+      recruiterIds.length > 0
+        ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, recruiterIds))
+        : [];
+    const recruiterMap = new Map(recruiterUsers.map((r) => [r.id, r.name]));
+
+    return {
+      applications: appRows.map((a) => {
+        const job = jobMap.get(a.jobId);
+        return {
+          applicationId: a.id,
+          jobId: a.jobId,
+          jobTitle: job?.title || a.jobId,
+          companyName: job?.companyName || "Perusahaan Mitra",
+          companyLogo: job?.companyLogo || "🏢",
+          location: job?.location || "Indonesia",
+          salary: job?.salary || "-",
+          status: a.status,
+          hrNotes: a.hrNotes || null,
+          interviewAt: a.interviewAt ? a.interviewAt.toISOString() : null,
+          coverNote: a.coverNote || null,
+          appliedAt: a.appliedAt ? a.appliedAt.toISOString() : new Date().toISOString(),
+          updatedAt: a.updatedAt ? a.updatedAt.toISOString() : new Date().toISOString(),
+        };
+      }),
+      invitations: invRows.map((inv) => ({
+        id: inv.id,
+        companyName: inv.companyName,
+        jobTitle: inv.jobTitle,
+        message: inv.message,
+        status: inv.status as "sent" | "accepted" | "declined",
+        recruiterName: recruiterMap.get(inv.recruiterUserId) || "Tim HRD",
+        createdAt: inv.createdAt ? inv.createdAt.toISOString() : new Date().toISOString(),
+      })),
+    };
+  }
+
+  static async respondToInvitation(
+    candidateRow: { id: number; name: string },
+    invitationId: number,
+    responseStatus: "accepted" | "declined"
+  ) {
+    return await db.transaction(async (tx) => {
+      const [inv] = await tx
+        .select()
+        .from(talentInvitations)
+        .where(eq(talentInvitations.id, invitationId))
+        .for("update");
+
+      if (!inv) {
+        throw new Error("Undangan wawancara tidak ditemukan.");
+      }
+      if (inv.candidateUserId !== candidateRow.id) {
+        throw new Error("Akses ditolak: Anda tidak berhak merespons undangan ini.");
+      }
+      if (inv.status !== "sent") {
+        throw new Error(`Undangan ini sudah direspons sebelumnya (${inv.status}).`);
+      }
+
+      const [updated] = await tx
+        .update(talentInvitations)
+        .set({ status: responseStatus })
+        .where(eq(talentInvitations.id, inv.id))
+        .returning();
+
+      await tx.insert(notifications).values({
+        userId: inv.recruiterUserId,
+        text:
+          responseStatus === "accepted"
+            ? `✅ ${candidateRow.name} MENERIMA undangan wawancara Anda untuk posisi '${inv.jobTitle}'!`
+            : `ℹ️ ${candidateRow.name} menolak undangan wawancara untuk posisi '${inv.jobTitle}'.`,
+        type: "job",
+        read: false,
+      });
+
+      return {
+        id: updated.id,
+        companyName: updated.companyName,
+        jobTitle: updated.jobTitle,
+        message: updated.message,
+        status: updated.status as "sent" | "accepted" | "declined",
+        createdAt: updated.createdAt ? updated.createdAt.toISOString() : new Date().toISOString(),
+      };
+    });
+  }
+
+  static async getRecruiterSentInvitations(recruiterUserId: number) {
+    const rows = await db
+      .select()
+      .from(talentInvitations)
+      .where(eq(talentInvitations.recruiterUserId, recruiterUserId))
+      .orderBy(desc(talentInvitations.createdAt));
+
+    const candIds = Array.from(new Set(rows.map((r) => r.candidateUserId)));
+    const candUsers =
+      candIds.length > 0
+        ? await db.select({ id: users.id, name: users.name, avatar: users.avatar }).from(users).where(inArray(users.id, candIds))
+        : [];
+    const candMap = new Map(candUsers.map((c) => [c.id, c]));
+
+    return rows.map((r) => {
+      const cand = candMap.get(r.candidateUserId);
+      return {
+        id: r.id,
+        candidateId: r.candidateUserId,
+        candidateName: cand?.name || "Kandidat",
+        candidateAvatar: cand?.avatar || "🦁",
+        companyName: r.companyName,
+        jobTitle: r.jobTitle,
+        message: r.message,
+        status: r.status as "sent" | "accepted" | "declined",
+        createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString(),
+      };
+    });
   }
 }

@@ -94,10 +94,11 @@ export class JobService {
   // Recruiter / HRD Portal Services
   static async getRecruiterOverview(userId: string) {
     const userRow = await UserRepository.getOrCreateUser(userId, "recruiter@skillora.app", "Recruiter HRD");
-    const [company, allJobs, applicants, countRows] = await Promise.all([
+    const [company, allJobs, applicants, sentInvitations, countRows] = await Promise.all([
       CareerRepository.getOrCreateRecruiterCompany(userRow),
       CareerRepository.listAllJobs(),
       CareerRepository.getRecruiterApplicants(userRow),
+      CareerRepository.getRecruiterSentInvitations(userRow.id),
       db
         .select({
           jobId: jobApplications.jobId,
@@ -132,6 +133,7 @@ export class JobService {
         createdAt: j.createdAt ? j.createdAt.toISOString() : new Date().toISOString(),
       })),
       applicants,
+      sentInvitations,
       metrics: {
         activeJobs: companyJobs.filter((j) => j.status === "active").length,
         totalApplicants: applicants.length,
@@ -139,6 +141,26 @@ export class JobService {
         offeredStage: applicants.filter((a) => a.status === "Ditawarkan").length,
       },
     };
+  }
+
+  static async getCandidatePipeline(userId: string) {
+    const userRow = await UserRepository.getOrCreateUser(userId, "user@skillora.app", "Siswa");
+    return CareerRepository.getCandidatePipeline(userRow.id);
+  }
+
+  static async respondInvitation(
+    userId: string,
+    invitationId: number,
+    status: "accepted" | "declined"
+  ) {
+    if (!Number.isInteger(invitationId) || invitationId <= 0) {
+      throw new Error("ID undangan tidak valid.");
+    }
+    if (status !== "accepted" && status !== "declined") {
+      throw new Error("Status respons undangan harus 'accepted' atau 'declined'.");
+    }
+    const userRow = await UserRepository.getOrCreateUser(userId, "user@skillora.app", "Siswa");
+    return CareerRepository.respondToInvitation(userRow, invitationId, status);
   }
 
   static async upsertCompany(
@@ -263,7 +285,7 @@ export class JobService {
         ? (await CareerRepository.getOrCreateRecruiterCompany(recruiter))?.name
         : undefined);
     return CareerRepository.inviteTalent(
-      { id: recruiter.id, name: recruiter.name },
+      { id: recruiter.id, name: recruiter.name, uid: recruiter.uid, companyId: recruiter.companyId },
       candidateId,
       {
         jobTitle: body.jobTitle,

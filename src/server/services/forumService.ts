@@ -11,6 +11,7 @@ import { ensureSeeded } from "../db/seedData.js";
 import { UserRepository } from "../repositories/UserRepository.js";
 import { eq, and, desc, asc } from "drizzle-orm";
 import { assertSafeHttpUrl } from "../../utils/urlUtils.js";
+import { ALLOWED_TASK_STATUSES, sanitizePlainText } from "../utils/helpers.js";
 
 export class ForumService {
   static async getForumPosts() {
@@ -28,6 +29,7 @@ export class ForumService {
       authorLevel: p.authorLevel || 1,
       title: p.title,
       content: p.content,
+      category: p.category || "Umum",
       tags: Array.isArray(p.tags) ? p.tags : [],
       upvotes: p.upvotes,
       replies: p.replies?.length || 0,
@@ -41,10 +43,19 @@ export class ForumService {
       })),
       createdAt: p.createdAt ? p.createdAt.toLocaleDateString("id-ID", { day: "numeric", month: "short" }) : "Baru saja",
       isHot: p.isHot || p.upvotes >= 15,
+      isSolved: Boolean(p.isSolved),
+      isReported: Boolean(p.isReported),
+      reportReason: p.reportReason || null,
     }));
   }
 
-  static async createPost(userId: string, title: string, content: string, tags: string[]) {
+  static async createPost(
+    userId: string,
+    title: string,
+    content: string,
+    tags: string[],
+    category: string = "Umum"
+  ) {
     await ensureSeeded();
     const userRow = await UserRepository.getOrCreateUser(userId, "user@skillora.app", "Pengguna");
     const postId = `fp_${Date.now()}_${Math.random().toString(36).slice(2, 5)}`;
@@ -57,9 +68,12 @@ export class ForumService {
       authorLevel: userRow.level,
       title,
       content,
+      category: sanitizePlainText(category, 40) || "Umum",
       tags: Array.isArray(tags) && tags.length > 0 ? tags : ["Umum"],
       upvotes: 1,
       isHot: false,
+      isSolved: false,
+      isReported: false,
     });
 
     return ForumService.getForumPosts();
@@ -113,6 +127,76 @@ export class ForumService {
         .update(forumPosts)
         .set({ upvotes: post.upvotes + 1, isHot: post.upvotes + 1 >= 15 })
         .where(eq(forumPosts.id, post.id));
+    }
+
+    return ForumService.getForumPosts();
+  }
+
+  static async toggleSolvePost(userId: string, postIdStr: string) {
+    await ensureSeeded();
+    const [userRow, post] = await Promise.all([
+      UserRepository.getOrCreateUser(userId, "user@skillora.app", "Pengguna"),
+      db.query.forumPosts.findFirst({ where: eq(forumPosts.postId, postIdStr) }),
+    ]);
+    if (!post) throw new Error("Diskusi tidak ditemukan.");
+
+    const isModerator =
+      ["mentor", "admin"].includes(String(userRow.accountRole || "").toLowerCase()) ||
+      ["Admin", "Developer", "Mentor"].includes(userRow.role);
+    const isAuthor = post.authorUserId !== null && post.authorUserId === userRow.id;
+    if (!isAuthor && !isModerator) {
+      throw new Error("Akses ditolak: Hanya pembuat diskusi atau Mentor/Admin yang dapat menandai status selesai.");
+    }
+
+    await db
+      .update(forumPosts)
+      .set({ isSolved: !post.isSolved })
+      .where(eq(forumPosts.id, post.id));
+
+    return ForumService.getForumPosts();
+  }
+
+  static async reportPost(userId: string, postIdStr: string, reason: string) {
+    await ensureSeeded();
+    const cleanReason = sanitizePlainText(reason, 200);
+    if (!cleanReason) {
+      throw new Error("Alasan pelaporan wajib diisi.");
+    }
+    const post = await db.query.forumPosts.findFirst({ where: eq(forumPosts.postId, postIdStr) });
+    if (!post) throw new Error("Diskusi tidak ditemukan.");
+
+    await db
+      .update(forumPosts)
+      .set({ isReported: true, reportReason: cleanReason })
+      .where(eq(forumPosts.id, post.id));
+
+    return ForumService.getForumPosts();
+  }
+
+  static async moderatePost(userId: string, postIdStr: string, action: "approve" | "delete") {
+    await ensureSeeded();
+    const [userRow, post] = await Promise.all([
+      UserRepository.getOrCreateUser(userId, "user@skillora.app", "Pengguna"),
+      db.query.forumPosts.findFirst({ where: eq(forumPosts.postId, postIdStr) }),
+    ]);
+    if (!post) throw new Error("Diskusi tidak ditemukan.");
+
+    const isModerator =
+      ["mentor", "admin"].includes(String(userRow.accountRole || "").toLowerCase()) ||
+      ["Admin", "Developer", "Mentor"].includes(userRow.role);
+    if (!isModerator) {
+      throw new Error("Akses ditolak: Hanya Mentor atau Admin yang dapat memoderasi diskusi.");
+    }
+
+    if (action === "delete") {
+      await db.delete(forumPosts).where(eq(forumPosts.id, post.id));
+    } else if (action === "approve") {
+      await db
+        .update(forumPosts)
+        .set({ isReported: false, reportReason: null })
+        .where(eq(forumPosts.id, post.id));
+    } else {
+      throw new Error("Aksi moderasi tidak valid.");
     }
 
     return ForumService.getForumPosts();
@@ -275,6 +359,9 @@ export class ForumService {
   }
 
   static async updateTaskStatus(userId: string, roomIdStr: string, taskIdStr: string, status: string) {
+    if (!ALLOWED_TASK_STATUSES.includes(status as any)) {
+      throw new Error(`Status tugas tidak valid. Gunakan salah satu dari: ${ALLOWED_TASK_STATUSES.join(", ")}.`);
+    }
     const room = await db.query.collabRooms.findFirst({ where: eq(collabRooms.roomId, roomIdStr) });
     if (!room) throw new Error("Ruangan tim tidak ditemukan");
     await ForumService.assertRoomMember(userId, room);

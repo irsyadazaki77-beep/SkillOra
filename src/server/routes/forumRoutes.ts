@@ -18,7 +18,7 @@ router.post("/forum", requireRegistered, async (req: AuthenticatedRequest, res: 
   try {
     const title = sanitizeString(req.body.title, 200);
     const content = sanitizeString(req.body.content, 2000);
-    const { tags } = req.body;
+    const { tags, category } = req.body;
     if (!title || !content) {
       return res.status(400).json({
         success: false,
@@ -26,7 +26,7 @@ router.post("/forum", requireRegistered, async (req: AuthenticatedRequest, res: 
       });
     }
 
-    const posts = await ForumService.createPost(req.userId!, title, content, tags);
+    const posts = await ForumService.createPost(req.userId!, title, content, tags, category);
     return res.json({ success: true, data: posts });
   } catch (err: any) {
     return res.status(500).json({
@@ -57,6 +57,46 @@ router.post("/forum/:id/upvote", requireRegistered, async (req: AuthenticatedReq
     return res.status(500).json({
       success: false,
       error: { code: "SERVER_ERROR", message: err.message }
+    });
+  }
+});
+
+router.post("/forum/:id/solve", requireRegistered, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const posts = await ForumService.toggleSolvePost(req.userId!, req.params.id);
+    return res.json({ success: true, data: posts });
+  } catch (err: any) {
+    const status = err.message?.includes("Akses ditolak") ? 403 : 400;
+    return res.status(status).json({
+      success: false,
+      error: { code: status === 403 ? "FORBIDDEN" : "BAD_REQUEST", message: err.message },
+    });
+  }
+});
+
+router.post("/forum/:id/report", requireRegistered, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const reason = sanitizeString(req.body?.reason, 200) || "Konten tidak pantas / Spam";
+    const posts = await ForumService.reportPost(req.userId!, req.params.id, reason);
+    return res.json({ success: true, data: posts });
+  } catch (err: any) {
+    return res.status(400).json({
+      success: false,
+      error: { code: "BAD_REQUEST", message: err.message },
+    });
+  }
+});
+
+router.post("/forum/:id/moderate", requireRegistered, async (req: AuthenticatedRequest, res: Response) => {
+  try {
+    const action = req.body?.action as "approve" | "delete";
+    const posts = await ForumService.moderatePost(req.userId!, req.params.id, action);
+    return res.json({ success: true, data: posts });
+  } catch (err: any) {
+    const status = err.message?.includes("Akses ditolak") ? 403 : 400;
+    return res.status(status).json({
+      success: false,
+      error: { code: status === 403 ? "FORBIDDEN" : "BAD_REQUEST", message: err.message },
     });
   }
 });

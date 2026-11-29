@@ -880,17 +880,23 @@ export default function App() {
       {/* ======================================================== */}
       {/* OVERLAY MODAL: LUXURIOUS QR-VERIFIED CERTIFICATE OVERLAY */}
       {/* ======================================================== */}
-      {activeCertificate && (
-        <Suspense fallback={null}>
-          <CertificateModal 
-              activeCertificate={activeCertificate} 
-              setActiveCertificate={setActiveCertificate} 
-              profile={profile} 
-              showToast={showToast} 
-              certId={activeCertificate ? reviews[activeCertificate.id]?.earnedCertificateId || '' : ''}
-            />
-        </Suspense>
-      )}
+      {activeCertificate && (() => {
+        const matchedCert = profile?.certificates?.find((c) => c.courseId === activeCertificate.id);
+        const resolvedCertId = matchedCert?.id || reviews[activeCertificate.id]?.earnedCertificateId || "";
+        return (
+          <Suspense fallback={null}>
+            <CertificateModal 
+                activeCertificate={activeCertificate} 
+                setActiveCertificate={setActiveCertificate} 
+                profile={profile} 
+                showToast={showToast} 
+                certId={resolvedCertId}
+                certScore={matchedCert?.score}
+                certIssueDate={matchedCert?.issueDate}
+              />
+          </Suspense>
+        );
+      })()}
 
       {/* ======================================================== */}
       {/* OVERLAY MODAL: DAILY FLASH CHALLENGE CONCEPTUAL TEST */}

@@ -7,6 +7,7 @@ import { CareerRepository } from "../repositories/CareerRepository.js";
 import { getGeminiClient } from "./aiService.js";
 import { AI_MODELS } from "../config/aiConfig.js";
 import { eq, and, desc } from "drizzle-orm";
+import { getJakartaDateStr } from "../utils/helpers.js";
 
 export interface TranscriptTurn {
   speaker: "candidate" | "interviewer";
@@ -205,7 +206,7 @@ Berikan penilaian objektif dalam Bahasa Indonesia dengan 4 skor (0-100): overall
       if (ach6 && !ach6.unlocked) {
         await tx
           .update(userAchievements)
-          .set({ current: 1, unlocked: true, unlockedAt: new Date().toISOString().split("T")[0] })
+          .set({ current: 1, unlocked: true, unlockedAt: getJakartaDateStr() })
           .where(eq(userAchievements.id, ach6.id));
       }
 

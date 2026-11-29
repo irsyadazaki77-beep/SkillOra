@@ -38,7 +38,7 @@ export interface ForumPost {
 interface ForumViewProps {
   profile: Profile;
   posts: ForumPost[];
-  handleCreatePost: (title: string, content: string, tags: string[]) => void;
+  handleCreatePost: (title: string, content: string, tags: string[], category?: string) => void;
   handleUpvote: (postId: string) => void;
   onPostsUpdated?: (posts: ForumPost[]) => void;
 }
@@ -159,7 +159,7 @@ export function ForumView({ profile, posts, handleCreatePost, handleUpvote, onPo
     };
 
     setForumPosts(prev => [newPostObj, ...prev]);
-    handleCreatePost(newTitle, newContent, tagsArray);
+    handleCreatePost(newTitle, newContent, tagsArray, newCategory);
     
     setLastPostTime(now);
     setIsComposing(false);
@@ -185,34 +185,70 @@ export function ForumView({ profile, posts, handleCreatePost, handleUpvote, onPo
     handleUpvote(postId);
   };
 
-  const handleToggleSolvePost = (postId: string) => {
+  const handleToggleSolvePost = async (postId: string) => {
+    const prevSnapshot = forumPosts;
     playSound("success");
-    setForumPosts(prev => prev.map(p => {
-      if (p.id === postId) {
-        return { ...p, isSolved: !p.isSolved };
-      }
-      return p;
-    }));
+    setForumPosts(prev => prev.map(p => p.id === postId ? { ...p, isSolved: !p.isSolved } : p));
     if (selectedPost && selectedPost.id === postId) {
       setSelectedPost(prev => prev ? { ...prev, isSolved: !prev.isSolved } : null);
     }
+    try {
+      const updated = await forumApi.solvePost(postId);
+      setForumPosts(updated);
+      onPostsUpdated?.(updated);
+      const refreshed = updated.find((p: ForumPost) => p.id === postId) || null;
+      if (selectedPost?.id === postId) setSelectedPost(refreshed);
+    } catch (err: any) {
+      playSound("wrong");
+      setForumPosts(prevSnapshot);
+      if (selectedPost?.id === postId) {
+        const orig = prevSnapshot.find(p => p.id === postId) || null;
+        setSelectedPost(orig);
+      }
+      setSpamError(err?.message || "Hanya pembuat topik atau Mentor/Admin yang dapat menandai status selesai.");
+    }
   };
 
-  const handleReportPostSubmit = () => {
+  const handleReportPostSubmit = async () => {
     if (!reportModalPostId) return;
+    const targetId = reportModalPostId;
+    const prevSnapshot = forumPosts;
     playSound("wrong");
-    setForumPosts(prev => prev.map(p => p.id === reportModalPostId ? { ...p, isReported: true } : p));
+    setForumPosts(prev => prev.map(p => p.id === targetId ? { ...p, isReported: true } : p));
     setReportModalPostId(null);
+    try {
+      const updated = await forumApi.reportPost(targetId, reportReason);
+      setForumPosts(updated);
+      onPostsUpdated?.(updated);
+    } catch {
+      setForumPosts(prevSnapshot);
+    }
   };
 
-  const handleModeratorApprove = (postId: string) => {
+  const handleModeratorApprove = async (postId: string) => {
+    const prevSnapshot = forumPosts;
     playSound("correct");
     setForumPosts(prev => prev.map(p => p.id === postId ? { ...p, isReported: false } : p));
+    try {
+      const updated = await forumApi.moderatePost(postId, "approve");
+      setForumPosts(updated);
+      onPostsUpdated?.(updated);
+    } catch {
+      setForumPosts(prevSnapshot);
+    }
   };
 
-  const handleModeratorDelete = (postId: string) => {
+  const handleModeratorDelete = async (postId: string) => {
+    const prevSnapshot = forumPosts;
     playSound("laser");
     setForumPosts(prev => prev.filter(p => p.id !== postId));
+    try {
+      const updated = await forumApi.moderatePost(postId, "delete");
+      setForumPosts(updated);
+      onPostsUpdated?.(updated);
+    } catch {
+      setForumPosts(prevSnapshot);
+    }
   };
 
   const handleAddReply = async () => {
@@ -256,7 +292,10 @@ export function ForumView({ profile, posts, handleCreatePost, handleUpvote, onPo
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          {(profile.role === "Admin" || profile.role === "Mentor") && (
+          {(profile.accountRole === "admin" ||
+            profile.accountRole === "mentor" ||
+            profile.role === "Admin" ||
+            profile.role === "Mentor") && (
             <button
               type="button"
               onClick={() => setShowModerationPanel(!showModerationPanel)}

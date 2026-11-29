@@ -75,6 +75,7 @@ export function PortalHrdView({ showToast }: PortalHrdViewProps) {
       });
       showToast(`Undangan wawancara terkirim ke ${res.candidateName} untuk posisi ${res.jobTitle}!`, "success");
       setInviteTarget(null);
+      await loadData();
     } catch (err: any) {
       showToast(err?.message || "Gagal mengirim undangan wawancara.", "error");
     } finally {
@@ -518,6 +519,44 @@ export function PortalHrdView({ showToast }: PortalHrdViewProps) {
               </div>
             ))}
           </div>
+
+          {overview?.sentInvitations && overview.sentInvitations.length > 0 && (
+            <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3 shadow-xs">
+              <h3 className="font-display font-bold text-sm text-slate-900 dark:text-white">
+                Riwayat Undangan Wawancara Terkirim ({overview.sentInvitations.length})
+              </h3>
+              <div className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                {overview.sentInvitations.map((inv) => (
+                  <div key={inv.id} className="py-3 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-lg shrink-0">{inv.candidateAvatar}</span>
+                      <div className="min-w-0">
+                        <p className="font-bold text-slate-900 dark:text-white truncate">
+                          {inv.candidateName} · <span className="text-emerald-600 dark:text-emerald-400">{inv.jobTitle}</span>
+                        </p>
+                        <p className="text-slate-500 dark:text-slate-400 truncate">{inv.message}</p>
+                      </div>
+                    </div>
+                    <span
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 ${
+                        inv.status === "accepted"
+                          ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                          : inv.status === "declined"
+                          ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                          : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                      }`}
+                    >
+                      {inv.status === "accepted"
+                        ? "Diterima Kandidat"
+                        : inv.status === "declined"
+                        ? "Ditolak"
+                        : "Menunggu Respons"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 

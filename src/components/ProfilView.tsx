@@ -34,7 +34,7 @@ function getInitials(name: string): string {
 export function ProfilView({ profile, onSettingsSaved, showToast }: ProfilViewProps) {
   const navigate = useNavigate();
   const [name, setName] = useState(profile.name || "");
-  const [roleTitle, setRoleTitle] = useState(profile.role || "Mahasiswa & Talenta Karir");
+  const [roleTitle, setRoleTitle] = useState(profile.portfolioHeadline || profile.role || "Mahasiswa & Talenta Karir");
   const [email, setEmail] = useState(profile.email || "user@skillora.id");
   const [bio, setBio] = useState(
     profile.bio || "Saya sedang mengembangkan kompetensi industri terverifikasi di platform Skillora."
@@ -84,6 +84,7 @@ export function ProfilView({ profile, onSettingsSaved, showToast }: ProfilViewPr
         name: name.trim(),
         email: email.trim(),
         bio: bio.trim(),
+        portfolioHeadline: roleTitle.trim(),
       });
       if (res?.profile) {
         onSettingsSaved(res.profile);

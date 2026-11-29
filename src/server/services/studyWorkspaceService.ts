@@ -5,6 +5,8 @@ import { Type } from "@google/genai";
 import { getGeminiClient } from "./aiService.js";
 import { AI_MODELS } from "../config/aiConfig.js";
 import { UserRepository } from "../repositories/UserRepository.js";
+import { safeParse } from "../../utils/safeJson.js";
+import { extractSkillNames } from "../utils/helpers.js";
 
 export class StudyWorkspaceService {
   // --- Cloud Lesson Notes ---
@@ -122,7 +124,8 @@ export class StudyWorkspaceService {
     hoursPerWeek: number = 8
   ) {
     const userRow = await UserRepository.getOrCreateUser(uid);
-    const skills = Array.isArray(userRow.skills) ? userRow.skills.join(", ") : "Dasar Web";
+    const skillNames = extractSkillNames(safeParse<unknown[]>(userRow.skills, []));
+    const skills = skillNames.length > 0 ? skillNames.join(", ") : "Dasar Web";
     const safeHours = Math.max(3, Math.min(30, Math.round(hoursPerWeek || 8)));
 
     const ai = getGeminiClient();

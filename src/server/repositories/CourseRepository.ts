@@ -613,18 +613,22 @@ export class CourseRepository {
     };
   }
 
-  static async completeLesson(dbUserId: number, courseIdStr: string, lessonIdStr: string) {
-    const dbCourse = await db.query.courses.findFirst({
-      where: eq(courses.courseId, courseIdStr),
-    });
+  static async completeLesson(dbUserId: number, courseIdStr: string, lessonIdStr: string, executor: any = db) {
+    const [dbCourse] = await executor
+      .select()
+      .from(courses)
+      .where(eq(courses.courseId, courseIdStr))
+      .limit(1);
     if (!dbCourse) throw new Error("Kursus tidak ditemukan di database.");
 
-    const dbLesson = await db.query.lessons.findFirst({
-      where: eq(lessons.lessonId, lessonIdStr),
-    });
+    const [dbLesson] = await executor
+      .select()
+      .from(lessons)
+      .where(and(eq(lessons.lessonId, lessonIdStr), eq(lessons.courseId, dbCourse.id)))
+      .limit(1);
     if (!dbLesson) throw new Error("Pelajaran tidak ditemukan di database.");
 
-    const existing = await db
+    const existing = await executor
       .select()
       .from(userProgress)
       .where(
@@ -639,7 +643,7 @@ export class CourseRepository {
     const isFirstTime = existing.length === 0;
 
     if (isFirstTime) {
-      await db.insert(userProgress).values({
+      await executor.insert(userProgress).values({
         userId: dbUserId,
         courseId: dbCourse.id,
         lessonId: dbLesson.id,
@@ -672,18 +676,29 @@ export class CourseRepository {
     }
   }
 
-  static async saveQuizAttempt(dbUserId: number, courseIdStr: string, lessonIdStr: string, score: number, passed: boolean) {
-    const dbCourse = await db.query.courses.findFirst({
-      where: eq(courses.courseId, courseIdStr),
-    });
+  static async saveQuizAttempt(
+    dbUserId: number,
+    courseIdStr: string,
+    lessonIdStr: string,
+    score: number,
+    passed: boolean,
+    executor: any = db
+  ) {
+    const [dbCourse] = await executor
+      .select()
+      .from(courses)
+      .where(eq(courses.courseId, courseIdStr))
+      .limit(1);
     if (!dbCourse) return;
 
-    const dbLesson = await db.query.lessons.findFirst({
-      where: eq(lessons.lessonId, lessonIdStr),
-    });
+    const [dbLesson] = await executor
+      .select()
+      .from(lessons)
+      .where(and(eq(lessons.lessonId, lessonIdStr), eq(lessons.courseId, dbCourse.id)))
+      .limit(1);
     if (!dbLesson) return;
 
-    await db.insert(quizAttempts).values({
+    await executor.insert(quizAttempts).values({
       userId: dbUserId,
       courseId: dbCourse.id,
       lessonId: dbLesson.id,

@@ -193,7 +193,9 @@ export const userApi = {
   getProfile: () => apiClient.get<Profile>("/user/profile"),
   addXp: (xp: number, reason?: string) => apiClient.post<{ profile: Profile }>("/user/add-xp", { xp, reason }),
   buyStoreItem: (itemId: string, cost: number, itemType: string) => apiClient.post<{ profile: Profile }>("/user/buy-item", { itemId, cost, itemType }),
-  claimDailyStreak: () => apiClient.post<{ profile: Profile; levelUp: boolean }>("/user/claim-daily"),
+  claimDailyStreak: () => apiClient.post<{ profile: Profile; levelUp: boolean; rewardXp?: number; rewardGems?: number }>("/user/claim-daily"),
+  spinWheel: () => apiClient.post<{ prize: { prize: string; type: "gems" | "xp"; amount: number }; profile: Profile }>("/user/spin-wheel"),
+  convertGemsToXp: (amount: number) => apiClient.post<{ gemsSpent: number; xpGained: number; profile: Profile }>("/user/convert-gems", { amount }),
   claimDailyQuest: (questId: string) => apiClient.post<{ profile: Profile }>(`/user/quests/${questId}/claim`),
   completeOnboarding: (data: {
     learningGoal: string;
@@ -218,6 +220,7 @@ export const userApi = {
     role?: string;
     email?: string;
     bio?: string;
+    portfolioHeadline?: string;
     mentorTone?: string;
     notifyEmail?: boolean;
     notifyDaily?: boolean;
@@ -355,7 +358,10 @@ export const peerReviewApi = {
 export const jobApi = {
   getJobs: () => apiClient.get<JobVacancy[]>("/jobs"),
   applyJob: (jobId: string, cvDocumentId?: number | null, coverNote?: string) =>
-    apiClient.post<{ job: JobVacancy; profile: Profile }>("/jobs/apply", { jobId, cvDocumentId, coverNote })
+    apiClient.post<{ job: JobVacancy; profile: Profile }>("/jobs/apply", { jobId, cvDocumentId, coverNote }),
+  getMyPipeline: () => apiClient.get<import("../types").CandidatePipeline>("/jobs/my-pipeline"),
+  respondInvitation: (invitationId: number, status: "accepted" | "declined") =>
+    apiClient.post<import("../types").CandidateInvitationItem>(`/jobs/invitations/${invitationId}/respond`, { status }),
 };
 
 export const recruiterApi = {
@@ -395,9 +401,14 @@ export const mentoringApi = {
 
 export const forumApi = {
   getPosts: () => apiClient.get<any[]>("/forum"),
-  createPost: (title: string, content: string, tags: string[]) => apiClient.post<any[]>("/forum", { title, content, tags }),
+  createPost: (title: string, content: string, tags: string[], category?: string) =>
+    apiClient.post<any[]>("/forum", { title, content, tags, category }),
   replyPost: (postId: string, content: string) => apiClient.post<any[]>(`/forum/${postId}/reply`, { content }),
   upvotePost: (id: string) => apiClient.post<any[]>(`/forum/${id}/upvote`),
+  solvePost: (id: string) => apiClient.post<any[]>(`/forum/${id}/solve`),
+  reportPost: (id: string, reason: string) => apiClient.post<any[]>(`/forum/${id}/report`, { reason }),
+  moderatePost: (id: string, action: "approve" | "delete") =>
+    apiClient.post<any[]>(`/forum/${id}/moderate`, { action }),
   getCollaborationRooms: () => apiClient.get<any[]>("/collaboration/rooms"),
   createCollaborationRoom: (title: string, courseId?: string) => apiClient.post<any[]>("/collaboration/rooms", { title, courseId }),
   postChat: (roomId: string, text: string) => apiClient.post<{ messages: any[] }>("/collaboration/chat", { roomId, text }),

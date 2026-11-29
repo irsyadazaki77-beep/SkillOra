@@ -27,15 +27,25 @@ export function AutoCvModal({ profile, onClose, showToast }: AutoCvModalProps) {
     `• Software Engineering Intern | Skillora Labs (2026)\n  - Mengembangkan 12+ modul interaktif React, TypeScript, dan Node.js API\n  - Berkolaborasi dalam tim agile dan mengoptimalkan performa halaman hingga 35%`
   );
 
-  // Certified Courses
+  // Certified Courses — prefer real CertificateRecord[] entries, fallback to certifiedCourses IDs
   const certifiedItems = useMemo(() => {
-    if (profile.certifiedCourses && profile.certifiedCourses.length > 0) {
-      return profile.certifiedCourses;
+    if (Array.isArray(profile.certificates) && profile.certificates.length > 0) {
+      return profile.certificates.map((cert) => ({
+        id: cert.id,
+        title: cert.courseTitle,
+        date: cert.issueDate,
+        credentialId: cert.verificationCode || cert.id,
+      }));
     }
-    return [
-      { id: "c1", title: "React & TypeScript Masterclass", date: "2026-05-12", credentialId: "SKILLORA-88219" },
-      { id: "c2", title: "Simulasi Tes TKD BUMN & TPA", date: "2026-06-20", credentialId: "SKILLORA-99104" }
-    ];
+    if (Array.isArray(profile.certifiedCourses) && profile.certifiedCourses.length > 0) {
+      return profile.certifiedCourses.map((courseId, idx) => ({
+        id: courseId,
+        title: courseId,
+        date: new Date().toISOString().split("T")[0],
+        credentialId: `SKILLORA-${courseId.toUpperCase()}-${idx + 1}`,
+      }));
+    }
+    return [];
   }, [profile]);
 
   const skillsList = useMemo(() => {

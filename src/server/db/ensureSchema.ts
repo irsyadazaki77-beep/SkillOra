@@ -183,6 +183,10 @@ async function runEnsureSchema(): Promise<void> {
     `ALTER TABLE "jobs" ADD COLUMN IF NOT EXISTS "job_type" text DEFAULT 'Full-time' NOT NULL;`,
     `ALTER TABLE "jobs" ADD COLUMN IF NOT EXISTS "status" text DEFAULT 'active' NOT NULL;`,
     `ALTER TABLE "jobs" ADD COLUMN IF NOT EXISTS "posted_by_user_id" integer;`,
+    `ALTER TABLE "forum_posts" ADD COLUMN IF NOT EXISTS "category" text DEFAULT 'Umum' NOT NULL;`,
+    `ALTER TABLE "forum_posts" ADD COLUMN IF NOT EXISTS "is_solved" boolean DEFAULT false NOT NULL;`,
+    `ALTER TABLE "forum_posts" ADD COLUMN IF NOT EXISTS "is_reported" boolean DEFAULT false NOT NULL;`,
+    `ALTER TABLE "forum_posts" ADD COLUMN IF NOT EXISTS "report_reason" text;`,
     `CREATE TABLE IF NOT EXISTS "lab_challenges" (
       "id" serial PRIMARY KEY,
       "challenge_id" text NOT NULL UNIQUE,
@@ -570,9 +574,13 @@ async function runEnsureSchema(): Promise<void> {
       "author_level" integer DEFAULT 1 NOT NULL,
       "title" text NOT NULL,
       "content" text NOT NULL,
+      "category" text DEFAULT 'Umum' NOT NULL,
       "tags" jsonb DEFAULT '[]' NOT NULL,
       "upvotes" integer DEFAULT 0 NOT NULL,
       "is_hot" boolean DEFAULT false NOT NULL,
+      "is_solved" boolean DEFAULT false NOT NULL,
+      "is_reported" boolean DEFAULT false NOT NULL,
+      "report_reason" text,
       "created_at" timestamp DEFAULT now()
     );`,
     `CREATE TABLE IF NOT EXISTS "forum_replies" (

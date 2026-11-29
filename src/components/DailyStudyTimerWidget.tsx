@@ -9,8 +9,12 @@ interface DailyStudyTimerWidgetProps {
 }
 
 function getTodayDateKey(): string {
-  const now = new Date();
-  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
 }
 
 export function DailyStudyTimerWidget({ onAddXp, showToast }: DailyStudyTimerWidgetProps) {
@@ -73,10 +77,6 @@ export function DailyStudyTimerWidget({ onAddXp, showToast }: DailyStudyTimerWid
     playSound("click");
     setTargetMinutes(mins);
     storage.set("daily_target_mins", mins);
-    if (elapsedMinutes < mins) {
-      setIsCompletedToday(false);
-      storage.set("target_claimed_today", false);
-    }
   };
 
   const formatTime = (totalSecs: number) => {

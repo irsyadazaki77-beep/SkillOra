@@ -42,7 +42,13 @@ export function AnalitikView({ profile, courses = [], setProfile, showToast }: A
       setLoadingLeaderboard(true);
       const data = await apiClient.get(`/user/leaderboard?type=${leaderboardTab}`);
       if (data) {
-        if (Array.isArray(data.leaderboard)) {
+        const list =
+          leaderboardTab === "weekly"
+            ? data.weekly
+            : data.allTime ?? data.leaderboard;
+        if (Array.isArray(list)) {
+          setLeaderboard(list);
+        } else if (Array.isArray(data.leaderboard)) {
           setLeaderboard(data.leaderboard);
         } else if (Array.isArray(data)) {
           setLeaderboard(data);
@@ -236,9 +242,10 @@ export function AnalitikView({ profile, courses = [], setProfile, showToast }: A
               if (user.rank === 2) rankBadge = <span className="text-lg">🥈</span>;
               if (user.rank === 3) rankBadge = <span className="text-lg">🥉</span>;
 
+              const displayXp = leaderboardTab === "weekly" ? (user.weeklyXp ?? user.xp) : user.xp;
               return (
                 <div
-                  key={user.userId}
+                  key={user.userId || `${user.rank}-${user.name}`}
                   className={`p-3.5 rounded-xl border flex items-center justify-between gap-3 transition-all ${
                     isCurrentUser
                       ? "bg-emerald-50/80 dark:bg-emerald-950/40 border-emerald-300 dark:border-emerald-700 ring-1 ring-emerald-500/30"
@@ -258,17 +265,17 @@ export function AnalitikView({ profile, courses = [], setProfile, showToast }: A
                         )}
                       </div>
                       <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                        {user.levelTitle} (Lv. {user.level})
+                        {user.levelTitle || user.title} (Lv. {user.level})
                       </p>
                     </div>
                   </div>
 
                   <div className="text-right shrink-0">
                     <span className="font-bold font-mono text-xs text-emerald-600 dark:text-emerald-400 block tabular-nums">
-                      +{user.xp} XP
+                      +{displayXp} XP
                     </span>
                     <span className="text-xs font-semibold text-amber-500 flex items-center gap-0.5 justify-end tabular-nums">
-                      🔥 {user.streak}h
+                      🔥 {user.streak ?? 0}h
                     </span>
                   </div>
                 </div>
@@ -444,7 +451,7 @@ export function AnalitikView({ profile, courses = [], setProfile, showToast }: A
                       <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                     ) : (
                       <span className="text-xs font-mono font-bold text-zinc-500 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 px-2.5 py-1 rounded-lg">
-                        +{ach.rewardXp || 100} XP
+                        +{ach.xpReward || ach.rewardXp || 100} XP
                       </span>
                     )}
                   </div>
@@ -538,7 +545,11 @@ export function AnalitikView({ profile, courses = [], setProfile, showToast }: A
                     <span className="font-mono font-bold text-emerald-600 dark:text-emerald-400 block">
                       +{attempt.xpEarned || 50} XP
                     </span>
-                    <span className="text-xs text-zinc-400">{attempt.wrongAnswersCount} Kesalahan</span>
+                    <span className="text-xs text-zinc-400">
+                      {typeof attempt.wrongAnswersCount === "number"
+                        ? `${attempt.wrongAnswersCount} Kesalahan`
+                        : `Skor ${attempt.score}/${attempt.maxScore || 100}`}
+                    </span>
                   </div>
                 </div>
               </div>

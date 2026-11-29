@@ -18,6 +18,8 @@ router.post("/user/claim-daily", requireRegistered, UserController.claimDaily);
 // Store and inventory
 router.post("/user/buy-item", requireRegistered, UserController.buyItem);
 router.post("/user/buy-freeze", requireRegistered, UserController.buyFreeze);
+router.post("/user/spin-wheel", requireRegistered, UserController.spinWheel);
+router.post("/user/convert-gems", requireRegistered, UserController.convertGems);
 
 // XP management
 router.post("/user/add-xp", requireRegistered, UserController.addXp);

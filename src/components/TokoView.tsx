@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { apiClient, billingApi } from "../api/apiClient";
+import { apiClient, billingApi, userApi } from "../api/apiClient";
 import { Gem, Award, Sparkles, Shield, RefreshCw, ShoppingBag, Coins, Calculator, Calendar, CheckCircle, Gift, Zap, Swords, ArrowUpRight } from "lucide-react";
 import { Profile, WalletLedgerEntry } from "../types";
 import { ROUTES } from "../routes";
@@ -27,7 +27,12 @@ export function TokoView({
   showToast,
 }: TokoViewProps) {
   const navigate = useNavigate();
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Jakarta",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
   const isDailyClaimed = profile.dailyClaimedLast === todayStr;
   const [ledgerEntries, setLedgerEntries] = useState<WalletLedgerEntry[]>([]);
   const [loadingLedger, setLoadingLedger] = useState(true);
@@ -49,7 +54,7 @@ export function TokoView({
     return () => {
       active = false;
     };
-  }, [profile.gems, profile.certCredits]);
+  }, [profile.gems, profile.xp, profile.certCredits]);
 
   // Spin Wheel game state
   const [spinning, setSpinning] = useState<boolean>(false);
@@ -58,6 +63,7 @@ export function TokoView({
 
   // Gem to XP converter state
   const [gemConvertAmount, setGemConvertAmount] = useState<number>(20);
+  const [convertingGems, setConvertingGems] = useState<boolean>(false);
 
   // Purchase verification modal state
   const [selectedPurchaseItem, setSelectedPurchaseItem] = useState<{ id: string; name: string; emoji: string; price: number } | null>(null);
@@ -110,6 +116,7 @@ export function TokoView({
       description: "Kembalikan nyawa kuis Anda menjadi penuh agar bebas bereksperimen di kuis interaktif.",
       price: 50,
       purchased: false,
+      stockLabel: null as string | null,
     },
     {
       id: "streak-freeze",
@@ -117,7 +124,8 @@ export function TokoView({
       emoji: "❄️",
       description: "Melindungi streak harian Anda agar tidak terputus jika melewatkan belajar dalam sehari.",
       price: 100,
-      purchased: profile.purchasedItems?.includes("streak-freeze"),
+      purchased: false,
+      stockLabel: `Stok: ${profile.streakFreezes || 0}`,
     },
     {
       id: "xp-booster",
@@ -126,84 +134,91 @@ export function TokoView({
       description: "Dapatkan poin pengalaman ganda dari setiap kuis yang Anda selesaikan selama 30 menit.",
       price: 150,
       purchased: !!profile.activeBoosterUntil && profile.activeBoosterUntil > Date.now(),
+      stockLabel: profile.activeBoosterUntil && profile.activeBoosterUntil > Date.now() ? "Aktif" : null,
     },
     {
       id: "gold-cert",
       name: "Sertifikat Emas Premium",
       emoji: "👑",
-      description: "Terapkan dekorasi bingkai emas mewah pada seluruh sertifikat terverifikasi Anda.",
+      description: "Tambahkan +1 Kredit Sertifikat untuk membuka sertifikat & bingkai emas premium.",
       price: 200,
-      purchased: profile.purchasedItems?.includes("gold-cert"),
+      purchased: false,
+      stockLabel: `Kredit: ${profile.certCredits ?? 1}`,
     },
     {
       id: "mystery-box",
       name: "Mystery Box Epik",
-      emoji: "",
-      description: "Gacha kotak misteri! Bisa berisi XP Booster, Gems melimpah, atau Avatar rahasia.",
+      emoji: "🎁",
+      description: "Gacha kotak misteri! Bisa berisi +100–200 XP, +50–150 Gems melimpah, dan Streak Freeze.",
       price: 250,
       purchased: false,
+      stockLabel: null,
+    },
+    {
+      id: "avatar-cat",
+      name: "Avatar Kucing Senior Git",
+      emoji: "🐱",
+      description: "Buka avatar kucing programmer eksklusif untuk dipasang pada profil & klasemen.",
+      price: 90,
+      purchased: Boolean(profile.unlockedAvatars?.includes("🐱")),
+      stockLabel: null,
+    },
+    {
+      id: "avatar-panda",
+      name: "Avatar Panda Scrum Master",
+      emoji: "🐼",
+      description: "Buka avatar panda gesit untuk profil & papan peringkat global Skillora.",
+      price: 110,
+      purchased: Boolean(profile.unlockedAvatars?.includes("🐼")),
+      stockLabel: null,
     },
     {
       id: "merch-hoodie",
       name: "Hoodie Eksklusif Skillora (Fisik)",
       emoji: "🧥",
-      description: "Dapatkan hoodie katun premium hitam bertuliskan logo bordir Skillora. Dikirim gratis ke rumah Anda!",
+      description: "Tukar Gems untuk voucher Hoodie katun premium Skillora lengkap dengan kode klaim unik.",
       price: 600,
       purchased: false,
-      isMerch: true,
+      stockLabel: null,
     },
     {
       id: "merch-stickers",
       name: "Paket Stiker Programmer",
       emoji: "🖼️",
-      description: "Dekorasi laptop tangguh Anda dengan 10 buah stiker anti-air laminasi glossy berkualitas tinggi.",
+      description: "Tukar Gems untuk voucher paket 10 stiker laptop programmer anti-air berkualitas tinggi.",
       price: 150,
       purchased: false,
-      isMerch: true,
+      stockLabel: null,
     },
   ];
 
-  const handleSpinWheel = () => {
+  const handleSpinWheel = async () => {
     if (spinning) return;
     playSound("laser");
     setSpinning(true);
     setSpinResult(null);
 
-    // Calculate a large random rotation (at least 5 spins + random offset)
-    const randomSpins = 5 + Math.floor(Math.random() * 5);
+    const randomSpins = 5 + Math.floor(Math.random() * 4);
     const randomDegrees = Math.floor(Math.random() * 360);
-    const targetRotation = wheelRotation + randomSpins * 360 + randomDegrees;
-    setWheelRotation(targetRotation);
+    setWheelRotation((prev) => prev + randomSpins * 360 + randomDegrees);
 
-    setTimeout(() => {
-      // Determine prize based on final degrees modulo 360
-      const prizes: { prize: string; type: "gems" | "xp" | "none"; amount: number }[] = [
-        { prize: "Bonus 30 Gems! ", type: "gems", amount: 30 },
-        { prize: "+100 XP Instan! ⚡", type: "xp", amount: 100 },
-        { prize: "Bonus 15 Gems! ", type: "gems", amount: 15 },
-        { prize: "+50 XP Booster! ⚡", type: "xp", amount: 50 },
-      ];
-
-      const wonPrize = prizes[Math.floor(Math.random() * prizes.length)];
-      setSpinResult(wonPrize);
+    try {
+      const [res] = await Promise.all([
+        userApi.spinWheel(),
+        new Promise((resolve) => setTimeout(resolve, 1400)),
+      ]);
+      if (res?.prize) {
+        setSpinResult(res.prize);
+        if (res.profile && setProfile) setProfile(res.profile);
+        playSound("success");
+        showToast?.(`Selamat! Anda memenangkan ${res.prize.prize}`, "success");
+      }
+    } catch (err: any) {
+      playSound("wrong");
+      showToast?.(err?.message || "Gagal memutar roda keberuntungan.", "error");
+    } finally {
       setSpinning(false);
-      playSound("success");
-
-      // Apply actual rewards to profile state
-      if (setProfile) {
-        let updatedProfile = { ...profile };
-        if (wonPrize.type === "gems") {
-          updatedProfile.gems += wonPrize.amount;
-        } else if (wonPrize.type === "xp") {
-          updatedProfile.xp += wonPrize.amount;
-        }
-        setProfile(updatedProfile);
-      }
-
-      if (showToast) {
-        showToast(`Selamat! Anda memenangkan ${wonPrize.prize}`, "success");
-      }
-    }, 1600);
+    }
   };
 
   const handleBuyButtonClick = (item: { id: string; name: string; emoji: string; price: number }) => {
@@ -220,33 +235,36 @@ export function TokoView({
         return;
       }
 
-      // Play purchase chime
       playSound("claim");
       handleBuyItem(selectedPurchaseItem.id);
       setSelectedPurchaseItem(null);
     }
   };
 
-  const handleConvertGemsToXp = () => {
+  const handleConvertGemsToXp = async () => {
+    if (convertingGems) return;
     if (profile.gems < gemConvertAmount) {
       playSound("wrong");
       if (showToast) showToast("Saldo Gems Anda tidak mencukupi!", "error");
       return;
     }
 
-    playSound("success");
-    const xpGained = gemConvertAmount * 3;
-    
-    if (setProfile) {
-      setProfile({
-        ...profile,
-        gems: profile.gems - gemConvertAmount,
-        xp: profile.xp + xpGained
-      });
-    }
-
-    if (showToast) {
-      showToast(`Berhasil menukarkan ${gemConvertAmount} Gems menjadi ${xpGained} XP! ⚡`, "success");
+    setConvertingGems(true);
+    try {
+      const res = await userApi.convertGemsToXp(gemConvertAmount);
+      playSound("success");
+      if (res?.profile && setProfile) {
+        setProfile(res.profile);
+      }
+      showToast?.(
+        `Berhasil menukarkan ${gemConvertAmount} Gems menjadi +${res?.xpGained ?? gemConvertAmount * 3} XP! ⚡`,
+        "success"
+      );
+    } catch (err: any) {
+      playSound("wrong");
+      showToast?.(err?.message || "Gagal menukarkan Gems ke XP.", "error");
+    } finally {
+      setConvertingGems(false);
     }
   };
 
@@ -330,11 +348,11 @@ export function TokoView({
           <div className="bg-black/30 backdrop-blur-md border border-white/10 rounded-[1.5rem] p-3 flex justify-between items-center text-center relative z-10 shadow-inner mt-4">
             <div className="w-1/2">
               <span className="text-base font-black text-indigo-300/70 block uppercase tracking-widest mb-1">Bonus XP</span>
-              <span className="font-display text-base font-black text-emerald-400 drop-shadow-sm">+100 XP</span>
+              <span className="font-display text-base font-black text-emerald-400 drop-shadow-sm">+20 XP</span>
             </div>
             <div className="border-l-2 border-white/5 pl-4 w-1/2">
               <span className="text-base font-black text-indigo-300/70 block uppercase tracking-widest mb-1">Bonus Gems</span>
-              <span className="font-display text-base font-black text-cyan-400 drop-shadow-sm">+10 Gems</span>
+              <span className="font-display text-base font-black text-cyan-400 drop-shadow-sm">+15 Gems</span>
             </div>
           </div>
 
@@ -355,14 +373,14 @@ export function TokoView({
         </div>
 
         {/* Dynamic Avatar Customizer Wallet */}
-        <div className="bg-white rounded-[2rem] p-4 md:p-3 border border-slate-200/60 shadow-sm hover:shadow-sm transition-shadow lg:col-span-2 space-y-6 flex flex-col justify-between relative overflow-hidden group">
+        <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-4 md:p-5 border border-slate-200/60 dark:border-slate-800 shadow-sm hover:shadow-sm transition-shadow lg:col-span-2 space-y-6 flex flex-col justify-between relative overflow-hidden group">
           <div className="absolute top-0 right-0 w-64 h-64 bg-blue-500/5 rounded-full blur-[60px] -z-10 group-hover:scale-105 transition-transform duration-300"></div>
           <div>
-            <h3 className="font-display text-base md:text-base font-black text-slate-800 flex items-center gap-2 uppercase tracking-widest">
+            <h3 className="font-display text-base font-black text-slate-800 dark:text-white flex items-center gap-2 uppercase tracking-widest">
               🦁 Kustomisasi Karakter Avatar
             </h3>
-            <p className="text-base text-slate-500 font-medium leading-relaxed mt-2 max-w-lg">
-              Gunakan Gems Anda untuk membuka karakter lucu di Toko, lalu pilih avatar aktif di bawah ini untuk merubah gambar profil Anda pada papan klasemen global!
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium leading-relaxed mt-2 max-w-lg">
+              Gunakan Gems Anda untuk membuka karakter lucu di Toko, lalu pilih avatar aktif di bawah ini untuk mengubah gambar profil Anda pada papan klasemen global!
             </p>
           </div>
 
@@ -376,27 +394,27 @@ export function TokoView({
                   disabled={!av.unlocked}
                   className={`p-4 rounded-lg border-2 transition-all flex flex-col items-center justify-center gap-2 relative ${
                     isActive
-                      ? "bg-blue-50 border-blue-500 text-blue-900 shadow-sm scale-105 z-10 ring-4 ring-blue-500/20"
+                      ? "bg-blue-50 dark:bg-blue-950/60 border-blue-500 text-blue-900 dark:text-blue-200 shadow-sm scale-105 z-10 ring-4 ring-blue-500/20"
                       : av.unlocked
-                      ? "bg-white border-slate-100 hover:border-slate-300 hover:shadow-sm text-slate-700 cursor-pointer hover:-translate-y-1"
-                      : "bg-slate-50 border-slate-100 text-slate-300 cursor-not-allowed opacity-70"
+                      ? "bg-white dark:bg-slate-800 border-slate-100 dark:border-slate-700 hover:border-slate-300 dark:hover:border-slate-600 hover:shadow-sm text-slate-700 dark:text-slate-200 cursor-pointer hover:-translate-y-1"
+                      : "bg-slate-50 dark:bg-slate-950 border-slate-100 dark:border-slate-800 text-slate-300 dark:text-slate-600 cursor-not-allowed opacity-70"
                   }`}
                 >
                   <span className="text-4xl drop-shadow-sm">{av.emoji}</span>
-                  <span className="text-base font-black text-center truncate w-full">{av.name.split(" ")[0]}</span>
+                  <span className="text-xs font-black text-center truncate w-full">{av.name.split(" ")[0]}</span>
                   {!av.unlocked && (
-                    <span className="absolute top-2 right-2 text-base bg-slate-200 w-6 h-6 flex items-center justify-center rounded-full shadow-inner">🔒</span>
+                    <span className="absolute top-2 right-2 text-xs bg-slate-200 dark:bg-slate-800 w-6 h-6 flex items-center justify-center rounded-full shadow-inner">🔒</span>
                   )}
                   {isActive && (
-                    <span className="absolute -top-2 -right-2 text-white bg-blue-500 rounded-full w-6 h-6 flex items-center justify-center border-2 border-white text-base font-bold shadow-sm">✓</span>
+                    <span className="absolute -top-2 -right-2 text-white bg-blue-500 rounded-full w-6 h-6 flex items-center justify-center border-2 border-white dark:border-slate-900 text-xs font-bold shadow-sm">✓</span>
                   )}
                 </button>
               );
             })}
           </div>
 
-          <div className="text-base text-slate-500 font-medium bg-slate-50 p-4 rounded-xl border border-slate-100 flex items-center gap-2">
-            <span className="bg-white text-base p-2 rounded-lg border border-slate-200 shadow-sm">{profile.selectedAvatar || "🦁"}</span>
+          <div className="text-xs text-slate-500 dark:text-slate-400 font-medium bg-slate-50 dark:bg-slate-950 p-4 rounded-xl border border-slate-100 dark:border-slate-800 flex items-center gap-2">
+            <span className="bg-white dark:bg-slate-800 text-base p-2 rounded-lg border border-slate-200 dark:border-slate-700 shadow-sm">{profile.selectedAvatar || "🦁"}</span>
             <span>Avatar aktif Anda saat ini akan ditampilkan di leaderboard secara global.</span>
           </div>
         </div>
@@ -404,17 +422,17 @@ export function TokoView({
       </div>
 
       {/* Spin Wheel Game & Gem Converter */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-2">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         
         {/* Spin Wheel Game Card */}
-        <div className="bg-white rounded-[2rem] p-4 md:p-3 border border-slate-200/60 shadow-sm hover:shadow-sm transition-shadow flex flex-col justify-between space-y-5 relative overflow-hidden group">
+        <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-4 md:p-5 border border-slate-200/60 dark:border-slate-800 shadow-sm hover:shadow-sm transition-shadow flex flex-col justify-between space-y-5 relative overflow-hidden group">
           <div className="absolute top-0 right-0 w-48 h-48 bg-amber-500/10 rounded-full blur-[60px] -z-10 group-hover:scale-105 transition-transform duration-300"></div>
           <div>
-            <h4 className="font-display text-base font-black text-slate-800 flex items-center gap-2 uppercase tracking-wide">
+            <h4 className="font-display text-base font-black text-slate-800 dark:text-white flex items-center gap-2 uppercase tracking-wide">
               🎯 Roda Keberuntungan Harian
             </h4>
-            <p className="text-base text-slate-500 font-medium leading-relaxed mt-2">
-              Putar roda sekali sehari untuk mendapatkan tumpukan gems atau booster kuis gratis!
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium leading-relaxed mt-2">
+              Putar roda sekali sehari untuk mendapatkan hadiah nyata XP atau Gems yang langsung masuk ke database akun Anda!
             </p>
           </div>
 
@@ -428,7 +446,7 @@ export function TokoView({
               {/* Internal Dividers for realistic wheel layout */}
               <div className="absolute inset-0 border-t-2 border-dashed border-white/30 rounded-full rotate-45" />
               <div className="absolute inset-0 border-t-2 border-dashed border-white/30 rounded-full rotate-90" />
-              <span className="relative z-10 drop-shadow-sm"></span>
+              <span className="relative z-10 drop-shadow-sm">🎡</span>
             </motion.div>
             
             {/* Pointer Pin indicator */}
@@ -438,7 +456,7 @@ export function TokoView({
               <motion.p
                 initial={{ scale: 0.8, opacity: 0 }}
                 animate={{ scale: 1, opacity: 1 }}
-                className="mt-3 text-base font-black text-emerald-700 bg-emerald-50 px-3 py-2 rounded-xl border border-emerald-200 shadow-sm"
+                className="mt-3 text-sm font-black text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-2 rounded-xl border border-emerald-200 dark:border-emerald-800 shadow-sm"
               >
                 🎉 Hasil: {spinResult.prize}
               </motion.p>
@@ -448,27 +466,27 @@ export function TokoView({
           <button
             onClick={handleSpinWheel}
             disabled={spinning}
-            className="w-full bg-slate-900 hover:bg-slate-800 text-white font-sans text-base font-black py-2 rounded-xl border border-slate-700 shadow-[0_10px_25px_-5px_rgba(0,0,0,0.2)] hover:shadow-[0_15px_35px_-5px_rgba(0,0,0,0.3)] transition-all active:scale-95 cursor-pointer disabled:opacity-70 disabled:cursor-wait"
+            className="w-full bg-slate-900 dark:bg-indigo-600 hover:bg-slate-800 dark:hover:bg-indigo-500 text-white font-sans text-sm font-black py-3 rounded-xl border border-slate-700 dark:border-indigo-500 shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-70 disabled:cursor-wait"
           >
             {spinning ? "Memutar Roda..." : "Putar Roda Harian!"}
           </button>
         </div>
 
         {/* Gem converter calculator widget */}
-        <div className="bg-white rounded-[2rem] p-4 md:p-3 border border-slate-200/60 shadow-sm hover:shadow-sm transition-shadow flex flex-col justify-between space-y-5 relative overflow-hidden group">
+        <div className="bg-white dark:bg-slate-900 rounded-[2rem] p-4 md:p-5 border border-slate-200/60 dark:border-slate-800 shadow-sm hover:shadow-sm transition-shadow flex flex-col justify-between space-y-5 relative overflow-hidden group">
           <div className="absolute top-0 left-0 w-64 h-64 bg-cyan-500/10 rounded-full blur-[60px] -z-10 group-hover:scale-105 transition-transform duration-300"></div>
           <div>
-            <h4 className="font-display text-base font-black text-slate-800 flex items-center gap-2 uppercase tracking-wide">
-              <Calculator className="w-4 h-4 text-cyan-600" /> Konversi Gems-ke-XP
+            <h4 className="font-display text-base font-black text-slate-800 dark:text-white flex items-center gap-2 uppercase tracking-wide">
+              <Calculator className="w-4 h-4 text-cyan-600 dark:text-cyan-400" /> Konversi Gems-ke-XP
             </h4>
-            <p className="text-base text-slate-500 font-medium leading-relaxed mt-2 max-w-sm">
+            <p className="text-sm text-slate-500 dark:text-slate-400 font-medium leading-relaxed mt-2 max-w-sm">
               Tukar kelebihan saldo Gems Anda untuk dikonversikan menjadi XP tambahan secara kilat guna menaikkan peringkat Anda.
             </p>
           </div>
 
           <div className="space-y-5 py-2">
             <div>
-              <label className="block text-base font-black text-slate-400 uppercase tracking-widest mb-3">Geser Jumlah Gems yang Ingin Ditukar:</label>
+              <label className="block text-xs font-black text-slate-400 uppercase tracking-widest mb-3">Geser Jumlah Gems yang Ingin Ditukar:</label>
               <input aria-label="Input field"
                 type="range"
                 min="10"
@@ -479,29 +497,30 @@ export function TokoView({
                   playSound("click");
                   setGemConvertAmount(parseInt(e.target.value));
                 }}
-                className="w-full accent-cyan-600 h-2.5 bg-slate-100 rounded-full cursor-pointer shadow-inner"
+                className="w-full accent-cyan-600 h-2.5 bg-slate-100 dark:bg-slate-800 rounded-full cursor-pointer shadow-inner"
               />
-              <div className="flex justify-between text-base text-slate-400 font-bold mt-2 px-1">
+              <div className="flex justify-between text-xs text-slate-400 font-bold mt-2 px-1">
                 <span>10 Gems</span>
                 <span>100 Gems</span>
               </div>
             </div>
 
-            <div className="bg-slate-50 border border-slate-200/80 p-3 rounded-lg text-center space-y-2 shadow-inner">
-              <span className="text-base font-black text-slate-400 block uppercase tracking-widest">Estimasi Hasil Konversi</span>
-              <div className="text-base font-display font-black text-slate-800 mt-1 flex items-center justify-center gap-2">
-                <span className="text-cyan-700 bg-cyan-50 px-3 py-1.5 rounded-lg border border-cyan-200 shadow-sm">{gemConvertAmount} Gems</span> 
-                <span className="text-slate-300">→</span> 
-                <span className="text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-lg border border-emerald-200 shadow-sm">{gemConvertAmount * 3} XP Instan</span>
+            <div className="bg-slate-50 dark:bg-slate-950 border border-slate-200/80 dark:border-slate-800 p-3 rounded-lg text-center space-y-2 shadow-inner">
+              <span className="text-xs font-black text-slate-400 block uppercase tracking-widest">Estimasi Hasil Konversi</span>
+              <div className="text-sm font-display font-black text-slate-800 dark:text-white mt-1 flex items-center justify-center gap-2">
+                <span className="text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 px-3 py-1.5 rounded-lg border border-cyan-200 dark:border-cyan-800 shadow-sm">{gemConvertAmount} Gems</span> 
+                <span className="text-slate-300 dark:text-slate-600">→</span> 
+                <span className="text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-3 py-1.5 rounded-lg border border-emerald-200 dark:border-emerald-800 shadow-sm">{gemConvertAmount * 3} XP Instan</span>
               </div>
             </div>
           </div>
 
           <button
             onClick={handleConvertGemsToXp}
-            className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-sans text-base font-bold py-2 rounded-xl shadow-[0_10px_25px_-5px_rgba(8,145,178,0.2)] hover:shadow-[0_15px_35px_-5px_rgba(8,145,178,0.3)] transition-all active:scale-95 cursor-pointer"
+            disabled={convertingGems}
+            className="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-sans text-sm font-bold py-3 rounded-xl shadow-sm transition-all active:scale-95 cursor-pointer disabled:opacity-60"
           >
-            Tukarkan Sekarang
+            {convertingGems ? "Memproses Konversi..." : "Tukarkan Sekarang"}
           </button>
         </div>
 
@@ -549,7 +568,12 @@ export function TokoView({
               ) : (
                 ledgerEntries.slice(0, 12).map((entry) => {
                   const isPositive = entry.delta >= 0;
-                  const unit = entry.currency === "cert_credits" ? "Kredit Sertifikat" : "Gems";
+                  const unit =
+                    entry.currency === "cert_credits"
+                      ? "Kredit Sertifikat"
+                      : entry.currency === "xp"
+                      ? "XP"
+                      : "Gems";
                   return (
                     <tr key={entry.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
                       <td className="py-3 px-2 whitespace-nowrap text-slate-500 dark:text-slate-400">
@@ -621,44 +645,51 @@ export function TokoView({
 
       {/* Shop Store Items list */}
       <div className="space-y-4">
-        <h3 className="font-display text-base font-black text-slate-500 uppercase tracking-widest flex items-center gap-2">
+        <h3 className="font-display text-base font-black text-slate-500 dark:text-slate-400 uppercase tracking-widest flex items-center gap-2">
           <ShoppingBag className="w-4 h-4 text-emerald-600" /> Belanja Perlengkapan dengan Gems
         </h3>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
           {shopItems.map((item) => {
             const isAffordable = profile.gems >= item.price;
             
             return (
               <div
                 key={item.id}
-                className="bg-white rounded-[2rem] p-4 md:p-3 border border-slate-200/60 hover:border-slate-300 transition-all flex flex-col justify-between space-y-5 shadow-sm hover:shadow-sm"
+                className="bg-white dark:bg-slate-900 rounded-[2rem] p-5 border border-slate-200/80 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 transition-all flex flex-col justify-between space-y-5 shadow-sm"
               >
                 <div className="space-y-3">
-                  <div className="flex items-center justify-between">
-                    <span className="text-base bg-slate-50 p-2.5 rounded-lg border border-slate-200 shadow-sm">{item.emoji}</span>
-                    <span className="font-sans text-base font-black text-cyan-700 bg-cyan-50 px-3 py-1.5 rounded-xl border border-cyan-100 flex items-center gap-1 shadow-sm">
-                      <Gem className="w-4 h-4 fill-cyan-400" />
-                      {item.price} Gems
-                    </span>
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xl bg-slate-50 dark:bg-slate-800 p-2.5 rounded-xl border border-slate-200 dark:border-slate-700 shadow-sm">{item.emoji}</span>
+                    <div className="flex items-center gap-2">
+                      {item.stockLabel && (
+                        <span className="text-xs font-bold text-emerald-700 dark:text-emerald-300 bg-emerald-50 dark:bg-emerald-950/60 px-2.5 py-1 rounded-lg border border-emerald-200 dark:border-emerald-800">
+                          {item.stockLabel}
+                        </span>
+                      )}
+                      <span className="font-sans text-xs font-black text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/60 px-3 py-1.5 rounded-xl border border-cyan-100 dark:border-cyan-800 flex items-center gap-1 shadow-sm">
+                        <Gem className="w-3.5 h-3.5 fill-cyan-400" />
+                        {item.price} Gems
+                      </span>
+                    </div>
                   </div>
                   
-                  <h4 className="font-display font-black text-base text-slate-900 leading-snug">{item.name}</h4>
-                  <p className="text-base text-slate-500 font-medium leading-relaxed">{item.description}</p>
+                  <h4 className="font-display font-black text-base text-slate-900 dark:text-white leading-snug">{item.name}</h4>
+                  <p className="text-sm text-slate-500 dark:text-slate-400 font-medium leading-relaxed">{item.description}</p>
                 </div>
 
                 <button
                   onClick={() => handleBuyButtonClick(item)}
-                  disabled={item.purchased && item.id !== "refill-hearts"}
-                  className={`w-full font-sans text-base font-bold py-3.5 px-3 rounded-xl border transition-all cursor-pointer shadow-sm ${
-                    item.purchased && item.id !== "refill-hearts"
-                      ? "bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed"
+                  disabled={item.purchased}
+                  className={`w-full font-sans text-sm font-bold py-3 px-4 rounded-xl border transition-all cursor-pointer shadow-sm ${
+                    item.purchased
+                      ? "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 cursor-not-allowed"
                       : isAffordable
-                      ? "bg-cyan-600 border-cyan-700 text-white hover:bg-cyan-500 hover:shadow-sm active:scale-95"
-                      : "bg-slate-50 border-slate-200 text-slate-400 cursor-not-allowed"
+                      ? "bg-cyan-600 border-cyan-700 text-white hover:bg-cyan-500 active:scale-95"
+                      : "bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-400 cursor-not-allowed"
                   }`}
                 >
-                  {item.purchased && item.id !== "refill-hearts" ? "✓ Sudah Terbeli" : `Beli Sekarang - ${item.price} Gems`}
+                  {item.purchased ? "✓ Aktif / Dimiliki" : `Beli Sekarang - ${item.price} Gems`}
                 </button>
               </div>
             );
@@ -674,13 +705,13 @@ export function TokoView({
               initial={{ opacity: 0, scale: 0.9, y: 20 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-white rounded-[2rem] border border-slate-200 p-3 max-w-sm w-full space-y-6 shadow-sm"
+              className="bg-white dark:bg-slate-900 rounded-[2rem] border border-slate-200 dark:border-slate-800 p-6 max-w-sm w-full space-y-6 shadow-xl"
             >
               <div className="text-center space-y-3">
                 <span className="text-6xl block drop-shadow-sm">{selectedPurchaseItem.emoji}</span>
-                <h4 className="font-display font-black text-base text-slate-900">Konfirmasi Pembelian Toko</h4>
-                <p className="text-base text-slate-500 font-medium leading-relaxed">
-                  Apakah Anda yakin ingin membelanjakan <span className="text-cyan-600 font-bold bg-cyan-50 px-2 py-0.5 rounded border border-cyan-100">{selectedPurchaseItem.price} Gems</span> untuk membeli <span className="text-slate-800 font-bold bg-slate-50 px-2 py-0.5 rounded border border-slate-200">{selectedPurchaseItem.name}</span>?
+                <h4 className="font-display font-black text-lg text-slate-900 dark:text-white">Konfirmasi Pembelian Toko</h4>
+                <p className="text-sm text-slate-500 dark:text-slate-400 font-medium leading-relaxed">
+                  Apakah Anda yakin ingin membelanjakan <span className="text-cyan-600 dark:text-cyan-300 font-bold bg-cyan-50 dark:bg-cyan-950/60 px-2 py-0.5 rounded border border-cyan-100 dark:border-cyan-800">{selectedPurchaseItem.price} Gems</span> untuk membeli <span className="text-slate-800 dark:text-white font-bold bg-slate-50 dark:bg-slate-800 px-2 py-0.5 rounded border border-slate-200 dark:border-slate-700">{selectedPurchaseItem.name}</span>?
                 </p>
               </div>
 
@@ -690,13 +721,13 @@ export function TokoView({
                     playSound("click");
                     setSelectedPurchaseItem(null);
                   }}
-                  className="w-1/2 bg-slate-50 hover:bg-slate-100 text-slate-600 font-sans text-base font-bold py-3.5 rounded-xl border border-slate-200 transition-colors cursor-pointer"
+                  className="w-1/2 bg-slate-50 dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-sans text-sm font-bold py-3 rounded-xl border border-slate-200 dark:border-slate-700 transition-colors cursor-pointer"
                 >
                   Batal
                 </button>
                 <button
                   onClick={confirmPurchase}
-                  className="w-1/2 bg-cyan-600 hover:bg-cyan-500 text-white font-sans text-base font-bold py-3.5 rounded-xl border border-cyan-700 shadow-sm transition-all active:scale-95 cursor-pointer"
+                  className="w-1/2 bg-cyan-600 hover:bg-cyan-500 text-white font-sans text-sm font-bold py-3 rounded-xl border border-cyan-700 shadow-sm transition-all active:scale-95 cursor-pointer"
                 >
                   Ya, Konfirmasi!
                 </button>

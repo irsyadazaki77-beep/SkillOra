@@ -1,9 +1,10 @@
 import { db } from "../../db/index.js";
-import { arenaMatches, questionsBank, tryoutAttempts, users, walletLedger } from "../../db/schema.js";
+import { arenaMatches, notifications, questionsBank, tryoutAttempts, users, walletLedger } from "../../db/schema.js";
 import { desc, eq, gt, or, and, sql } from "drizzle-orm";
 import { UserRepository } from "../repositories/UserRepository.js";
 import { NotificationRepository } from "../repositories/NotificationRepository.js";
 import { ensureSeeded } from "../db/seedData.js";
+import { computeLeagueTier, computeLevelFromXp } from "../utils/helpers.js";
 
 const LEAGUE_TIERS = [
   { id: "bronze", label: "Bronze", minXp: 0 },
@@ -13,13 +14,7 @@ const LEAGUE_TIERS = [
   { id: "grandmaster", label: "Grandmaster", minXp: 1800 },
 ];
 
-export function resolveTierFromXp(weeklyXp: number): string {
-  if (weeklyXp >= 1800) return "grandmaster";
-  if (weeklyXp >= 1100) return "platinum";
-  if (weeklyXp >= 600) return "gold";
-  if (weeklyXp >= 250) return "silver";
-  return "bronze";
-}
+export const resolveTierFromXp = computeLeagueTier;
 
 const TRYOUT_CATALOG = [
   {
@@ -257,74 +252,82 @@ export class ArenaService {
       accuracy: Math.round((stat.correct / stat.total) * 100),
     }));
 
-    // Compute real percentile against all stored attempts via SQL aggregate
-    const [statsRow] = await db
-      .select({
-        total: sql<number>`count(*)::int`,
-        lowerOrEq: sql<number>`count(*) filter (where ${tryoutAttempts.score} <= ${score})::int`,
-      })
-      .from(tryoutAttempts)
-      .where(eq(tryoutAttempts.tryoutId, pkg.id));
+    const { inserted, earnedXp, earnedGems } = await db.transaction(async (tx) => {
+      const [lockedUser] = await tx.select().from(users).where(eq(users.id, userRow.id)).for("update");
+      const actor = lockedUser || userRow;
 
-    const totalPrev = Number(statsRow?.total || 0);
-    const lowerOrEq = Number(statsRow?.lowerOrEq || 0);
-    let percentile = 50;
-    if (totalPrev === 0) {
-      percentile = Math.min(99, Math.max(15, score));
-    } else {
-      percentile = Math.min(99, Math.max(5, Math.round((lowerOrEq / totalPrev) * 100)));
-    }
+      // Compute real percentile against all stored attempts via SQL aggregate inside transaction
+      const [statsRow] = await tx
+        .select({
+          total: sql<number>`count(*)::int`,
+          lowerOrEq: sql<number>`count(*) filter (where ${tryoutAttempts.score} <= ${score})::int`,
+        })
+        .from(tryoutAttempts)
+        .where(eq(tryoutAttempts.tryoutId, pkg.id));
 
-    const [inserted] = await db
-      .insert(tryoutAttempts)
-      .values({
-        userId: userRow.id,
-        tryoutId: pkg.id,
-        title: pkg.title,
-        category: pkg.category,
-        score,
-        maxScore: 100,
-        correctCount,
-        totalQuestions,
-        subtestScores,
-        durationSeconds: Math.max(1, Math.round(payload.durationSeconds || 60)),
-        percentile,
-      })
-      .returning();
+      const totalPrev = Number(statsRow?.total || 0);
+      const lowerOrEq = Number(statsRow?.lowerOrEq || 0);
+      let percentile = 50;
+      if (totalPrev === 0) {
+        percentile = Math.min(99, Math.max(15, score));
+      } else {
+        percentile = Math.min(99, Math.max(5, Math.round((lowerOrEq / totalPrev) * 100)));
+      }
 
-    const earnedXp = Math.max(40, Math.round((score / 100) * pkg.xpReward));
-    const earnedGems = score >= 70 ? 20 : 5;
-    const newXp = userRow.xp + earnedXp;
-    const newWeeklyXp = (userRow.weeklyXp || 0) + earnedXp;
-    const newGems = userRow.gems + earnedGems;
-    const newLevel = Math.max(userRow.level, Math.floor(newXp / 500) + 1);
+      const [createdAttempt] = await tx
+        .insert(tryoutAttempts)
+        .values({
+          userId: actor.id,
+          tryoutId: pkg.id,
+          title: pkg.title,
+          category: pkg.category,
+          score,
+          maxScore: 100,
+          correctCount,
+          totalQuestions,
+          subtestScores,
+          durationSeconds: Math.max(1, Math.round(payload.durationSeconds || 60)),
+          percentile,
+        })
+        .returning();
 
-    await db
-      .update(users)
-      .set({
-        xp: newXp,
-        weeklyXp: newWeeklyXp,
-        gems: newGems,
-        level: newLevel,
-        leagueTier: resolveTierFromXp(newWeeklyXp),
-        updatedAt: new Date(),
-      })
-      .where(eq(users.id, userRow.id));
+      const txEarnedXp = Math.max(40, Math.round((score / 100) * pkg.xpReward));
+      const txEarnedGems = score >= 70 ? 20 : 5;
+      const newXp = actor.xp + txEarnedXp;
+      const newWeeklyXp = (actor.weeklyXp || 0) + txEarnedXp;
+      const newGems = actor.gems + txEarnedGems;
+      const newLevel = computeLevelFromXp(newXp, actor.level);
 
-    await db.insert(walletLedger).values({
-      userId: userRow.id,
-      currency: "gems",
-      delta: earnedGems,
-      balanceAfter: newGems,
-      reason: `Selesai ${pkg.title} (Skor ${score})`,
-      referenceId: `tryout_${inserted.id}`,
+      await tx
+        .update(users)
+        .set({
+          xp: newXp,
+          weeklyXp: newWeeklyXp,
+          gems: newGems,
+          level: newLevel,
+          leagueTier: resolveTierFromXp(newWeeklyXp),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, actor.id));
+
+      await tx.insert(walletLedger).values({
+        userId: actor.id,
+        currency: "gems",
+        delta: txEarnedGems,
+        balanceAfter: newGems,
+        reason: `Selesai ${pkg.title} (Skor ${score})`,
+        referenceId: `tryout_${createdAttempt.id}`,
+      });
+
+      await tx.insert(notifications).values({
+        userId: actor.id,
+        text: `Tryout "${pkg.title}" selesai dengan skor ${score}/100 (Persentil ${percentile}%). +${txEarnedXp} XP!`,
+        type: "reward",
+        read: false,
+      });
+
+      return { inserted: createdAttempt, earnedXp: txEarnedXp, earnedGems: txEarnedGems };
     });
-
-    await NotificationRepository.addNotification(
-      userRow.id,
-      `Tryout "${pkg.title}" selesai dengan skor ${score}/100 (Persentil ${percentile}%). +${earnedXp} XP!`,
-      "reward"
-    );
 
     const profile = await UserRepository.getFullProfile(uid);
 

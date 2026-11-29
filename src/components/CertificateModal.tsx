@@ -12,6 +12,8 @@ interface CertificateModalProps {
   profile: Profile;
   showToast?: (msg: string, type?: "success" | "error" | "info") => void;
   certId?: string;
+  certScore?: number;
+  certIssueDate?: string;
 }
 
 type ThemeMode = "classic" | "obsidian" | "royal";
@@ -21,7 +23,9 @@ export function CertificateModal({
   setActiveCertificate,
   profile,
   showToast,
-  certId
+  certId,
+  certScore,
+  certIssueDate,
 }: CertificateModalProps) {
   const [themeMode, setThemeMode] = useState<ThemeMode>("classic");
   const [isHovered, setIsHovered] = useState(false);
@@ -41,11 +45,16 @@ export function CertificateModal({
 
   // Helper to generate a consistent certificate hash / ID
   const finalCertId = certId || "Sertifikat belum tersedia";
-  const issueDate = new Date().toLocaleDateString("id-ID", {
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  });
+  const resolvedScore = typeof certScore === "number" ? certScore : 90;
+  const resolvedGrade =
+    resolvedScore >= 90 ? "Grade A+" : resolvedScore >= 80 ? "Grade A" : resolvedScore >= 70 ? "Grade B+" : "Lulus";
+  const issueDate = certIssueDate
+    ? new Date(certIssueDate).toLocaleDateString("id-ID", { day: "numeric", month: "long", year: "numeric" })
+    : new Date().toLocaleDateString("id-ID", {
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      });
 
   const verificationUrl = typeof window !== "undefined" ? `${window.location.origin}/verify/${finalCertId}` : "";
   const nowDate = new Date();
@@ -429,7 +438,7 @@ export function CertificateModal({
                         : "text-slate-400 hover:text-white"
                     }`}
                   >
-                     Dark Obsidian
+                    🌑 Dark Obsidian
                   </button>
                   <button
                     onClick={() => setThemeMode("royal")}
@@ -542,7 +551,7 @@ export function CertificateModal({
                     <div className="space-y-1.5">
                       <div className="h-2.5 w-full bg-slate-800 rounded-full overflow-hidden border border-slate-700/50 p-0.5">
                         <div 
-                          className="h-full rounded-full from-amber-500 to-yellow-400 transition-all duration-300 ease-out shadow-[0_0_12px_rgba(245,158,11,0.5)]"
+                          className="h-full rounded-full bg-gradient-to-r from-amber-500 to-yellow-400 transition-all duration-300 ease-out shadow-[0_0_12px_rgba(245,158,11,0.5)]"
                           style={{ width: `${downloadProgress}%` }}
                         ></div>
                       </div>
@@ -662,13 +671,13 @@ export function CertificateModal({
                       themeMode === "classic"
                         ? "text-slate-950 drop-shadow-xs"
                         : themeMode === "obsidian"
-                        ? "from-amber-200 via-yellow-400 to-amber-100 bg-clip-text text-transparent drop-shadow-sm"
-                        : "from-white via-indigo-100 to-violet-300 bg-clip-text text-transparent drop-shadow-sm"
+                        ? "bg-gradient-to-r from-amber-200 via-yellow-400 to-amber-100 bg-clip-text text-transparent drop-shadow-sm"
+                        : "bg-gradient-to-r from-white via-indigo-100 to-violet-300 bg-clip-text text-transparent drop-shadow-sm"
                     }`}>
                       {profile.name}
                     </h1>
                     {/* Golden Elegant Underline Deco */}
-                    <div className={`h-1 w-44 mx-auto md:mx-0 mt-4 rounded-full ${
+                    <div className={`h-1 w-44 mx-auto md:mx-0 mt-4 rounded-full bg-gradient-to-r ${
                       themeMode === "royal" ? "from-indigo-500 to-violet-400" : "from-amber-400 via-yellow-300 to-amber-600"
                     }`}></div>
                   </div>
@@ -722,7 +731,7 @@ export function CertificateModal({
                     <div className="flex flex-col text-center md:text-left">
                       <span className={`font-black uppercase tracking-widest text-[8px] mb-1 ${themeMode === "classic" ? "text-slate-400" : "text-slate-500"}`}>Nilai Evaluasi / Performance</span>
                       <span className="text-emerald-500 font-black text-base uppercase flex items-center justify-center md:justify-start gap-1">
-                        Grade A+ (95/100) ⭐
+                        {resolvedGrade} ({resolvedScore}/100) ⭐
                       </span>
                     </div>
                     <div className="flex flex-col text-center md:text-left col-span-2 sm:col-span-1">

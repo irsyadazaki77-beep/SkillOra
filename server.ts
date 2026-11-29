@@ -98,7 +98,8 @@ app.use("/__/auth", async (req, res) => {
       return res.status(503).send("Firebase authDomain tidak dikonfigurasi.");
     }
     const rawUrl = req.originalUrl || "/__/auth/handler";
-    if (!rawUrl.startsWith("/__/auth/") || rawUrl.includes("..") || rawUrl.includes("\\") || rawUrl.includes("@")) {
+    const pathOnly = rawUrl.split(/[?#]/)[0];
+    if (!pathOnly.startsWith("/__/auth/") || pathOnly.includes("..") || pathOnly.includes("\\") || pathOnly.includes("@")) {
       return res.status(400).send("Invalid auth proxy path");
     }
 

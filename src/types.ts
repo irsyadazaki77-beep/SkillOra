@@ -281,6 +281,48 @@ export interface RecruiterOverview {
     interviewStage: number;
     offeredStage: number;
   };
+  sentInvitations?: Array<{
+    id: number;
+    candidateId: number;
+    candidateName: string;
+    candidateAvatar: string;
+    companyName: string;
+    jobTitle: string;
+    message: string;
+    status: "sent" | "accepted" | "declined";
+    createdAt: string;
+  }>;
+}
+
+export interface CandidateApplicationItem {
+  applicationId: number;
+  jobId: string;
+  jobTitle: string;
+  companyName: string;
+  companyLogo: string;
+  location: string;
+  salary: string;
+  status: string;
+  hrNotes?: string | null;
+  interviewAt?: string | null;
+  coverNote?: string | null;
+  appliedAt: string;
+  updatedAt: string;
+}
+
+export interface CandidateInvitationItem {
+  id: number;
+  companyName: string;
+  jobTitle: string;
+  message: string;
+  status: "sent" | "accepted" | "declined";
+  recruiterName: string;
+  createdAt: string;
+}
+
+export interface CandidatePipeline {
+  applications: CandidateApplicationItem[];
+  invitations: CandidateInvitationItem[];
 }
 
 export interface MentorSubmissionItem {

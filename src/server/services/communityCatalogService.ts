@@ -54,7 +54,7 @@ export class CommunityCatalogService {
 
   static async registerEvent(userId: string, eventIdStr: string) {
     await ensureSeeded();
-    return await db.transaction(async (tx) => {
+    await db.transaction(async (tx) => {
       const [userRow] = await tx.select().from(users).where(eq(users.uid, userId)).for("update");
       if (!userRow) throw new Error("Pengguna tidak ditemukan.");
 
@@ -91,7 +91,7 @@ export class CommunityCatalogService {
         .update(users)
         .set({
           xp: newXp,
-          level: Math.floor(newXp / 500) + 1,
+          level: Math.max(userRow.level, Math.floor(newXp / 500) + 1),
           updatedAt: new Date(),
         })
         .where(eq(users.id, userRow.id));
@@ -102,11 +102,16 @@ export class CommunityCatalogService {
         type: "system",
         read: false,
       });
-
-      return {
-        events: await CommunityCatalogService.getEvents(userId),
-        profile: await UserRepository.getFullProfile(userId),
-      };
     });
+
+    const [updatedEvents, updatedProfile] = await Promise.all([
+      CommunityCatalogService.getEvents(userId),
+      UserRepository.getFullProfile(userId),
+    ]);
+
+    return {
+      events: updatedEvents,
+      profile: updatedProfile,
+    };
   }
 }

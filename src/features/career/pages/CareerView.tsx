@@ -1,11 +1,12 @@
 import { useState, useMemo, useEffect } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { JobVacancy, Profile } from "../../../types";
+import { CandidatePipeline, JobVacancy, Profile } from "../../../types";
 import { JobSearchFilter } from "../components/JobSearchFilter";
 import { JobCard } from "../components/JobCard";
 import { JobDetailModal } from "../components/JobDetailModal";
-import { Briefcase, Bookmark, Layers, AlertCircle, FileText, Mic, Brain, Globe, GraduationCap } from "lucide-react";
+import { Briefcase, Bookmark, Layers, AlertCircle, FileText, Mic, Brain, Globe, GraduationCap, Mail, Calendar, Check, X } from "lucide-react";
 import { playSound } from "../../../utils/sound";
+import { jobApi } from "../../../api/apiClient";
 import { EmptyState } from "../../../components/EmptyState";
 import { InterviewChatScreen } from "../../../components/InterviewChatScreen";
 import { ROUTES } from "../../../routes";
@@ -63,10 +64,49 @@ export function CareerView({
 
   const [activeTab, setActiveTab] = useState<CareerTab>(resolveTabFromUrl);
   const [selectedJob, setSelectedJob] = useState<JobVacancy | null>(null);
+  const [pipeline, setPipeline] = useState<CandidatePipeline>({ applications: [], invitations: [] });
+  const [respondingInviteId, setRespondingInviteId] = useState<number | null>(null);
+
+  const loadPipeline = async () => {
+    try {
+      const data = await jobApi.getMyPipeline();
+      if (data) setPipeline(data);
+    } catch {
+      // ignore if guest or offline
+    }
+  };
 
   useEffect(() => {
     setActiveTab(resolveTabFromUrl());
   }, [routeLocation.search, routeLocation.pathname]);
+
+  useEffect(() => {
+    loadPipeline();
+  }, [Object.keys(profile.appliedJobs || {}).length]);
+
+  const handleRespondInvitation = async (invitationId: number, status: "accepted" | "declined") => {
+    setRespondingInviteId(invitationId);
+    try {
+      const updated = await jobApi.respondInvitation(invitationId, status);
+      setPipeline((prev) => ({
+        ...prev,
+        invitations: prev.invitations.map((inv) =>
+          inv.id === invitationId ? { ...inv, status: updated.status } : inv
+        ),
+      }));
+      playSound(status === "accepted" ? "claim" : "click");
+      showToast?.(
+        status === "accepted"
+          ? "Undangan wawancara diterima! Tim HRD telah menerima notifikasi."
+          : "Undangan wawancara telah ditolak.",
+        status === "accepted" ? "success" : "info"
+      );
+    } catch (err: any) {
+      showToast?.(err?.message || "Gagal memproses respons undangan.", "error");
+    } finally {
+      setRespondingInviteId(null);
+    }
+  };
 
   const [query, setQuery] = useState("");
   const [location, setLocation] = useState("semua");
@@ -198,7 +238,14 @@ export function CareerView({
           { id: "portofolio", label: "Portofolio Publik", icon: Globe },
           { id: "kampus", label: "Campus Hub", icon: GraduationCap },
           { id: "disimpan", label: `Tersimpan (${favoriteJobIds.length})`, icon: Bookmark },
-          { id: "lamaran", label: `Lamaran (${Object.keys(appliedJobsMap).length})`, icon: Layers },
+          {
+            id: "lamaran",
+            label: `Undangan & Lamaran (${
+              pipeline.invitations.filter((i) => i.status === "sent").length +
+              Object.keys(appliedJobsMap).length
+            })`,
+            icon: Layers,
+          },
         ].map((tab) => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.id;
@@ -235,6 +282,189 @@ export function CareerView({
           onProfileUpdate={onProfileUpdate}
           showToast={showToast}
         />
+      ) : activeTab === "lamaran" ? (
+        <div className="space-y-6">
+          {/* Kotak Undangan Wawancara HRD */}
+          <section className="bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl p-5 space-y-4">
+            <div className="flex items-center justify-between gap-3 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-3">
+              <div className="flex items-center gap-2">
+                <Mail className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+                <h3 className="font-display font-semibold text-sm text-zinc-950 dark:text-zinc-50">
+                  Undangan Wawancara dari Mitra HRD ({pipeline.invitations.length})
+                </h3>
+              </div>
+              <span className="text-xs text-zinc-500 dark:text-zinc-400">
+                Peluang rekrutmen langsung dari Portal HRD
+              </span>
+            </div>
+
+            {pipeline.invitations.length === 0 ? (
+              <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                Belum ada undangan wawancara langsung. Lengkapi sertifikat, lab interaktif, dan portofolio publik agar muncul teratas di pencarian HRD.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                {pipeline.invitations.map((inv) => {
+                  const isPending = inv.status === "sent";
+                  return (
+                    <div
+                      key={inv.id}
+                      className="p-4 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-950/60 space-y-3 flex flex-col justify-between"
+                    >
+                      <div className="space-y-1.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div>
+                            <p className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+                              {inv.companyName}
+                            </p>
+                            <h4 className="font-display font-semibold text-sm text-zinc-950 dark:text-zinc-50">
+                              {inv.jobTitle}
+                            </h4>
+                          </div>
+                          <span
+                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold shrink-0 ${
+                              inv.status === "accepted"
+                                ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                                : inv.status === "declined"
+                                ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                                : "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300"
+                            }`}
+                          >
+                            {inv.status === "accepted"
+                              ? "Diterima"
+                              : inv.status === "declined"
+                              ? "Ditolak"
+                              : "Menunggu Respons"}
+                          </span>
+                        </div>
+                        <p className="text-xs text-zinc-600 dark:text-zinc-300 leading-relaxed">
+                          {inv.message}
+                        </p>
+                        <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                          Dikirim oleh {inv.recruiterName} ·{" "}
+                          {new Date(inv.createdAt).toLocaleDateString("id-ID", {
+                            day: "numeric",
+                            month: "short",
+                            year: "numeric",
+                          })}
+                        </p>
+                      </div>
+
+                      {isPending && (
+                        <div className="flex items-center gap-2 pt-2 border-t border-zinc-200/80 dark:border-zinc-800/80">
+                          <button
+                            type="button"
+                            disabled={respondingInviteId === inv.id}
+                            onClick={() => handleRespondInvitation(inv.id, "accepted")}
+                            className="flex-1 h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Terima Undangan</span>
+                          </button>
+                          <button
+                            type="button"
+                            disabled={respondingInviteId === inv.id}
+                            onClick={() => handleRespondInvitation(inv.id, "declined")}
+                            className="h-8 px-3 rounded-lg border border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-700 dark:text-zinc-300 text-xs font-medium flex items-center justify-center gap-1 cursor-pointer disabled:opacity-50"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                            <span>Tolak</span>
+                          </button>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
+          {/* Status Pipeline Lamaran Kerja */}
+          <section className="space-y-4">
+            <h3 className="font-display font-semibold text-sm text-zinc-950 dark:text-zinc-50 flex items-center gap-2">
+              <Layers className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+              <span>Progres Seleksi &amp; Catatan HRD ({pipeline.applications.length})</span>
+            </h3>
+
+            {pipeline.applications.length > 0 ? (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {pipeline.applications.map((app) => (
+                  <div
+                    key={app.applicationId}
+                    className="bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 rounded-2xl p-5 space-y-3"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div>
+                        <p className="text-xs text-zinc-500 dark:text-zinc-400 font-medium">
+                          {app.companyLogo} {app.companyName} · {app.location}
+                        </p>
+                        <h4 className="font-display font-semibold text-base text-zinc-950 dark:text-zinc-50">
+                          {app.jobTitle}
+                        </h4>
+                      </div>
+                      <span
+                        className={`px-2.5 py-1 rounded-lg text-xs font-semibold shrink-0 ${
+                          app.status === "Ditawarkan"
+                            ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300"
+                            : app.status === "Interview"
+                            ? "bg-blue-100 text-blue-800 dark:bg-blue-950/60 dark:text-blue-300"
+                            : app.status === "Ditolak"
+                            ? "bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300"
+                            : "bg-zinc-100 text-zinc-800 dark:bg-zinc-800 dark:text-zinc-200"
+                        }`}
+                      >
+                        {app.status}
+                      </span>
+                    </div>
+
+                    {app.interviewAt && (
+                      <div className="p-2.5 rounded-xl bg-blue-50 dark:bg-blue-950/40 border border-blue-200 dark:border-blue-800/60 text-xs text-blue-800 dark:text-blue-300 flex items-center gap-2 font-medium">
+                        <Calendar className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          Jadwal Interview:{" "}
+                          {new Date(app.interviewAt).toLocaleString("id-ID", {
+                            timeZone: "Asia/Jakarta",
+                            dateStyle: "medium",
+                            timeStyle: "short",
+                          })}{" "}
+                          WIB
+                        </span>
+                      </div>
+                    )}
+
+                    {app.hrNotes && (
+                      <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900 border border-zinc-200/80 dark:border-zinc-800 text-xs text-zinc-600 dark:text-zinc-300">
+                        <span className="font-semibold block text-zinc-800 dark:text-zinc-100 mb-0.5">
+                          Catatan HRD:
+                        </span>
+                        {app.hrNotes}
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between pt-2 border-t border-zinc-200/70 dark:border-zinc-800/70 text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <span>Dikirim: {new Date(app.appliedAt).toLocaleDateString("id-ID")}</span>
+                      <span>{app.salary}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <EmptyState
+                icon={<AlertCircle className="w-12 h-12 text-zinc-300" />}
+                title="Belum Ada Lamaran Terkirim"
+                description="Pilih lowongan di tab Talent Match & Bursa untuk melamar otomatis menggunakan CV ATS dan sertifikat Anda."
+                action={
+                  <button
+                    onClick={() => setActiveTab("semua")}
+                    className="px-4 py-2 bg-zinc-950 text-white dark:bg-zinc-100 dark:text-zinc-950 rounded-lg text-xs font-semibold mt-2 cursor-pointer"
+                  >
+                    Jelajahi Lowongan
+                  </button>
+                }
+              />
+            )}
+          </section>
+        </div>
       ) : (
         <>
           {activeTab === "semua" && (

@@ -95,13 +95,13 @@ export function useAppHandlers({
     }
   };
 
-  const handleCreateForumPost = async (title: string, content: string, tags: string[]) => {
+  const handleCreateForumPost = async (title: string, content: string, tags: string[], category?: string) => {
     try {
-      const data = await apiClient.post("/forum", { title, content, tags });
+      const data = await apiClient.post("/forum", { title, content, tags, category });
       setForumPosts(data);
       showToast("Postingan forum berhasil dibuat!", "success");
-    } catch {
-      showToast("Gagal membuat postingan.", "error");
+    } catch (err: any) {
+      showToast(err?.message || "Gagal membuat postingan.", "error");
     }
   };
 
@@ -109,8 +109,8 @@ export function useAppHandlers({
     try {
       const data = await apiClient.post(`/forum/${postId}/upvote`);
       setForumPosts(data);
-    } catch {
-      // ignore upvote errors silently
+    } catch (err: any) {
+      showToast(err?.message || "Silakan masuk untuk memberi upvote.", "error");
     }
   };
 
@@ -174,8 +174,9 @@ export function useAppHandlers({
     try {
       const data = await apiClient.post("/jobs/interview", { jobId: activeInterviewJob.id, message: userMsg });
       setInterviewChat((prev) => [...prev, { sender: "hr", text: data.response }]);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      showToast(e?.message || "Gagal menambahkan keahlian.", "error");
     } finally {
       setLoadingInterview(false);
     }
@@ -201,8 +202,9 @@ export function useAppHandlers({
     try {
       const data = await courseApi.getFlashChallenge();
       setActiveFlashChallenge(data);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      showToast(e?.message || "Gagal menambahkan keahlian.", "error");
     }
   };
 
@@ -249,6 +251,8 @@ export function useAppHandlers({
       await apiClient.post("/user/bookmark-course", { courseId });
     } catch (e) {
       console.error("Gagal menyimpan bookmark ke server:", e);
+      setProfile((prev) => (prev ? { ...prev, bookmarkedCourses: currentBookmarks } : null));
+      showToast("Gagal menyinkronkan bookmark ke server.", "error");
     }
   };
 
@@ -289,8 +293,9 @@ export function useAppHandlers({
         const jobsData = await apiClient.get("/jobs");
         setJobs(jobsData);
       }
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      showToast(e?.message || "Gagal menambahkan keahlian.", "error");
     }
   };
 
@@ -332,8 +337,10 @@ export function useAppHandlers({
       if (data?.messages) {
         setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, chat: data.messages } : r)));
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      setChatMessage(userMsg);
+      showToast(err?.message || "Gagal mengirim pesan tim.", "error");
     }
   };
 
@@ -347,8 +354,9 @@ export function useAppHandlers({
       if (data?.tasks) {
         setRooms((prev) => prev.map((r) => (r.id === roomId ? { ...r, tasks: data.tasks } : r)));
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      showToast(err?.message || "Gagal memperbarui status tugas.", "error");
     }
   };
 
@@ -359,12 +367,14 @@ export function useAppHandlers({
         setRooms((prev) =>
           prev.map((r) => (r.id === roomId ? { ...r, status: "Menunggu Penilaian AI Mentor", projectUrl: url } : r))
         );
+        showToast("Proyek tim berhasil dikirim untuk review mentor!", "success");
         setTimeout(() => {
           loadData();
         }, 1200);
       }
-    } catch (err) {
+    } catch (err: any) {
       console.error(err);
+      showToast(err?.message || "Gagal mengirim tautan proyek tim.", "error");
     }
   };
 

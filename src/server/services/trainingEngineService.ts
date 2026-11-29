@@ -20,26 +20,10 @@ import { AI_MODELS } from "../config/aiConfig.js";
 import { fisherYatesShuffle } from "../utils/shuffle.js";
 import { UserRepository } from "../repositories/UserRepository.js";
 import { ensureSeeded } from "../db/seedData.js";
+import { computeLeagueTier, computeLevelFromXp, getJakartaDateStr, mergeSkillEntries } from "../utils/helpers.js";
 import crypto from "crypto";
 
-function computeLeagueTier(weeklyXp: number): string {
-  if (weeklyXp >= 1800) return "grandmaster";
-  if (weeklyXp >= 1100) return "platinum";
-  if (weeklyXp >= 600) return "gold";
-  if (weeklyXp >= 250) return "silver";
-  return "bronze";
-}
-
 const MAX_DAILY_REPEATABLE_TRAINING_XP = 500;
-
-function getJakartaDateStr(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
 
 async function grantTrainingXp(
   userIdNum: number,
@@ -64,7 +48,7 @@ async function grantTrainingXp(
 
     const newXp = u.xp + awarded;
     const newWeeklyXp = u.weeklyXp + awarded;
-    const newLevel = Math.floor(newXp / 500) + 1;
+    const newLevel = computeLevelFromXp(newXp, u.level);
     await tx
       .update(users)
       .set({
@@ -528,9 +512,8 @@ Tulis analisis diagnostik ringkas dalam Bahasa Indonesia (maksimal 3 paragraf pe
         certificateIssued = true;
 
         // Add course skills and certified course badge to user profile
-        const existingSkills = Array.isArray(userRow.skills) ? userRow.skills : [];
         const courseSkills = Array.isArray(dbCourse.skills) ? (dbCourse.skills as string[]) : [];
-        const mergedSkills = Array.from(new Set([...existingSkills, ...courseSkills])).slice(0, 24);
+        const mergedSkills = mergeSkillEntries(userRow.skills, courseSkills, 24);
         const existingCertCourses = Array.isArray(userRow.certifiedCourses) ? userRow.certifiedCourses : [];
         const mergedCertCourses = Array.from(new Set([...existingCertCourses, payload.courseId]));
 

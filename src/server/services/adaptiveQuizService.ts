@@ -222,7 +222,7 @@ Level kesulitan puncak: ${Math.max(...historyArr.map((h) => h.difficulty))}/5.`;
       const earnedXp = 60 + historyArr.filter((h) => h.isCorrect).length * 20;
       const earnedGems = nextAbility >= 75 ? 25 : 10;
 
-      const updatedProfile = await db.transaction(async (tx) => {
+      await db.transaction(async (tx) => {
         const [u] = await tx.select().from(users).where(eq(users.id, profile.id)).for("update");
         const newXp = (u?.xp || 0) + earnedXp;
         const newGems = (u?.gems || 0) + earnedGems;
@@ -233,7 +233,7 @@ Level kesulitan puncak: ${Math.max(...historyArr.map((h) => h.difficulty))}/5.`;
             xp: newXp,
             gems: newGems,
             weeklyXp: (u?.weeklyXp || 0) + earnedXp,
-            level: Math.floor(newXp / 500) + 1,
+            level: Math.max(u?.level || 1, Math.floor(newXp / 500) + 1),
             updatedAt: new Date(),
           })
           .where(eq(users.id, profile.id));
@@ -270,9 +270,9 @@ Level kesulitan puncak: ${Math.max(...historyArr.map((h) => h.difficulty))}/5.`;
             completedAt: new Date(),
           })
           .where(eq(adaptiveAssessments.id, assessment.id));
-
-        return UserRepository.getFullProfile(userId);
       });
+
+      const updatedProfile = await UserRepository.getFullProfile(userId);
 
       return {
         assessmentId: assessment.assessmentId,

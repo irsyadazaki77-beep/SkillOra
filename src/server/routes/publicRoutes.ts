@@ -1,16 +1,22 @@
 import { Router } from "express";
 import { db } from "../../db/index.js";
-import { certificates } from "../../db/schema.js";
-import { eq } from "drizzle-orm";
+import { certificates, courses } from "../../db/schema.js";
+import { eq, or, ilike } from "drizzle-orm";
 import { CareerExpansionService } from "../services/careerExpansionService.js";
 
 const router = Router();
 
 router.get("/public/certificates/:id", async (req, res) => {
   try {
-    const certId = req.params.id;
+    const rawParam = String(req.params.id || "").trim();
+    if (!rawParam) {
+      return res.status(400).json({ success: false, error: "ID atau kode sertifikat wajib diisi." });
+    }
     const cert = await db.query.certificates.findFirst({
-      where: eq(certificates.certificateId, certId),
+      where: or(
+        eq(certificates.certificateId, rawParam),
+        ilike(certificates.verificationCode, rawParam)
+      ),
     });
 
     if (!cert) {
@@ -21,11 +27,19 @@ router.get("/public/certificates/:id", async (req, res) => {
       return res.status(403).json({ success: false, error: "Sertifikat telah dicabut (revoked).", status: 'revoked' });
     }
 
+    const dbCourse = db.query?.courses?.findFirst
+      ? await db.query.courses.findFirst({
+          where: eq(courses.courseId, cert.courseId),
+        })
+      : null;
+
     res.json({
       success: true,
       certificate: {
         certificateId: cert.certificateId,
         courseId: cert.courseId,
+        courseTitle: dbCourse?.title || cert.courseId,
+        partner: dbCourse?.partner || "Skillora Academy",
         certificateType: cert.certificateType,
         pathSlug: cert.pathSlug,
         recipientName: cert.recipientName,

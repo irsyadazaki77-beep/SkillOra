@@ -207,6 +207,31 @@ export class UserController {
     }
   }
 
+  static async spinWheel(req: AuthenticatedRequest, res: Response) {
+    try {
+      const result = await UserService.spinWheel(req.userId!);
+      return res.json({ success: true, data: result });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "BAD_REQUEST", message: err.message }
+      });
+    }
+  }
+
+  static async convertGems(req: AuthenticatedRequest, res: Response) {
+    try {
+      const amount = Number(req.body?.amount);
+      const result = await UserService.convertGemsToXp(req.userId!, amount);
+      return res.json({ success: true, data: result });
+    } catch (err: any) {
+      return res.status(400).json({
+        success: false,
+        error: { code: "BAD_REQUEST", message: err.message }
+      });
+    }
+  }
+
   static async setAvatar(req: AuthenticatedRequest, res: Response) {
     try {
       const { avatar } = req.body;

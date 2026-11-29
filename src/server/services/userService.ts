@@ -4,23 +4,22 @@ import { CareerRepository } from "../repositories/CareerRepository.js";
 import { db } from "../../db/index.js";
 import { users, userAchievements, bookmarks, jobBookmarks, courses, notifications, walletLedger } from "../../db/schema.js";
 import { eq, and } from "drizzle-orm";
+import crypto from "crypto";
 import { safeParse } from "../../utils/safeJson.js";
 import type { AccountRole } from "../middlewares/authMiddleware.js";
+import {
+  computeLeagueTier,
+  computeLevelFromXp,
+  extractSkillNames,
+  getJakartaDateStr,
+  sanitizePlainText,
+} from "../utils/helpers.js";
 
 const ROLE_DISPLAY_LABELS: Record<Exclude<AccountRole, "admin">, string> = {
   student: "Pelajar Siap Kerja",
   mentor: "Mentor & Dosen Industri",
   recruiter: "Recruiter / HRD Partner",
 };
-
-function getJakartaDateStr(): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Jakarta",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(new Date());
-}
 
 const MAX_SINGLE_XP_AWARD = 50;
 const MAX_DAILY_MANUAL_XP = 200;
@@ -54,7 +53,7 @@ export class UserService {
       }
     }
 
-    const { name, email, bio, mentorTone, notifyEmail, notifyDaily, notifySound, mentorSpecialty, mentorHeadline, weeklyTargetDays } = data;
+    const { name, email, bio, mentorTone, notifyEmail, notifyDaily, notifySound, mentorSpecialty, mentorHeadline, portfolioHeadline, weeklyTargetDays } = data;
     const updates: Partial<typeof users.$inferInsert> = { updatedAt: new Date() };
 
     if (weeklyTargetDays !== undefined) {
@@ -62,23 +61,34 @@ export class UserService {
       updates.weeklyTargetDays = parsed;
     }
 
-    if (name && typeof name === "string") {
-      updates.name = name.trim();
+    if (name !== undefined && typeof name === "string") {
+      const cleanName = sanitizePlainText(name, 80);
+      if (cleanName.length < 2) {
+        throw new Error("Nama lengkap minimal 2 karakter.");
+      }
+      updates.name = cleanName;
     }
-    if (email && typeof email === "string") {
-      updates.email = email.trim();
+    if (email !== undefined && typeof email === "string") {
+      const cleanEmail = sanitizePlainText(email, 120);
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        throw new Error("Format email tidak valid.");
+      }
+      updates.email = cleanEmail;
     }
     if (typeof bio === "string") {
-      updates.bio = bio.trim();
+      updates.bio = sanitizePlainText(bio, 300);
     }
     if (mentorTone && typeof mentorTone === "string") {
-      updates.mentorTone = mentorTone;
+      updates.mentorTone = sanitizePlainText(mentorTone, 40);
     }
     if (typeof mentorSpecialty === "string") {
-      updates.mentorSpecialty = mentorSpecialty.trim();
+      updates.mentorSpecialty = sanitizePlainText(mentorSpecialty, 120);
     }
     if (typeof mentorHeadline === "string") {
-      updates.mentorHeadline = mentorHeadline.trim();
+      updates.mentorHeadline = sanitizePlainText(mentorHeadline, 140);
+    }
+    if (typeof portfolioHeadline === "string") {
+      updates.portfolioHeadline = sanitizePlainText(portfolioHeadline, 140);
     }
     if (typeof notifyEmail === "boolean") {
       updates.notifyEmail = notifyEmail;
@@ -345,6 +355,10 @@ export class UserService {
         "refill-hearts": { name: "Isi Ulang 5 Nyawa", price: 50 },
         "avatar-owl": { name: "Avatar Burung Hantu (Duo OWL)", price: 80 },
         "avatar-astronaut": { name: "Avatar Kosmonot Developer", price: 120 },
+        "avatar-cat": { name: "Avatar Kucing Senior Git", price: 90 },
+        "avatar-panda": { name: "Avatar Panda Scrum Master", price: 110 },
+        "merch-hoodie": { name: "Hoodie Eksklusif Skillora", price: 600 },
+        "merch-stickers": { name: "Paket Stiker Programmer", price: 150 },
       };
 
       const item = itemPrices[itemId];
@@ -397,6 +411,17 @@ export class UserService {
         if (!unlockedAvatars.includes("🚀")) unlockedAvatars.push("🚀");
         updates.unlockedAvatars = unlockedAvatars;
         updates.avatar = "🚀";
+      } else if (itemId === "avatar-cat") {
+        if (!unlockedAvatars.includes("🐱")) unlockedAvatars.push("🐱");
+        updates.unlockedAvatars = unlockedAvatars;
+        updates.avatar = "🐱";
+      } else if (itemId === "avatar-panda") {
+        if (!unlockedAvatars.includes("🐼")) unlockedAvatars.push("🐼");
+        updates.unlockedAvatars = unlockedAvatars;
+        updates.avatar = "🐼";
+      } else if (itemId === "merch-hoodie" || itemId === "merch-stickers") {
+        const claimCode = `MERCH-${crypto.randomBytes(3).toString("hex").toUpperCase()}`;
+        extraNotification = ` Kode penukaran merchandise Anda: ${claimCode} (simpan untuk klaim pengiriman).`;
       }
 
       await tx.update(users).set(updates).where(eq(users.id, userRow.id));
@@ -662,18 +687,144 @@ export class UserService {
     return UserRepository.getFullProfile(userId);
   }
 
-  static async addSkill(userId: string, skillName: string) {
-    const userRow = await UserRepository.getOrCreateUser(userId, "user@skillora.app", "Siswa");
-    if (skillName) {
-      const skills = safeParse<any[]>(userRow.skills, ["React", "HTML5", "CSS3", "JavaScript"]);
+  static async spinWheel(userId: string) {
+    const prizes: Array<{ prize: string; type: "gems" | "xp"; amount: number }> = [
+      { prize: "Bonus 30 Gems!", type: "gems", amount: 30 },
+      { prize: "+100 XP Instan!", type: "xp", amount: 100 },
+      { prize: "Bonus 15 Gems!", type: "gems", amount: 15 },
+      { prize: "+50 XP Booster!", type: "xp", amount: 50 },
+    ];
 
-      if (!skills.some((s: any) => (typeof s === "string" ? s : s.name).toLowerCase() === skillName.toLowerCase())) {
-        skills.push({ name: skillName, level: "Menengah" });
-        await UserRepository.updateUserRow(userRow.id, {
-          skills: skills,
-          updatedAt: new Date(),
-        });
+    const todayStr = getJakartaDateStr();
+    const spinRef = `spin_${todayStr}`;
+
+    const wonPrize = await db.transaction(async (tx) => {
+      const [userRow] = await tx.select().from(users).where(eq(users.uid, userId)).for("update");
+      if (!userRow) throw new Error("Pengguna tidak ditemukan.");
+
+      const existing = await tx
+        .select({ id: walletLedger.id })
+        .from(walletLedger)
+        .where(and(eq(walletLedger.userId, userRow.id), eq(walletLedger.referenceId, spinRef)))
+        .limit(1);
+
+      if (existing.length > 0) {
+        throw new Error("Roda keberuntungan hari ini sudah diputar! Kembali lagi besok.");
       }
+
+      const prizeIndex = crypto.randomInt(0, prizes.length);
+      const prize = prizes[prizeIndex];
+      const nextGems = prize.type === "gems" ? userRow.gems + prize.amount : userRow.gems;
+      const nextXp = prize.type === "xp" ? userRow.xp + prize.amount : userRow.xp;
+      const nextWeeklyXp = prize.type === "xp" ? (userRow.weeklyXp || 0) + prize.amount : userRow.weeklyXp || 0;
+      const nextLevel = computeLevelFromXp(nextXp, userRow.level);
+
+      await tx
+        .update(users)
+        .set({
+          gems: nextGems,
+          xp: nextXp,
+          weeklyXp: nextWeeklyXp,
+          level: nextLevel,
+          leagueTier: computeLeagueTier(nextWeeklyXp),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userRow.id));
+
+      await tx.insert(walletLedger).values({
+        userId: userRow.id,
+        currency: prize.type === "gems" ? "gems" : "xp",
+        delta: prize.amount,
+        balanceAfter: prize.type === "gems" ? nextGems : nextXp,
+        reason: `Roda Keberuntungan Harian: ${prize.prize}`,
+        referenceId: spinRef,
+      });
+
+      await tx.insert(notifications).values({
+        userId: userRow.id,
+        text: `🎯 Roda Keberuntungan Harian: Anda memenangkan ${prize.prize}`,
+        type: "reward",
+        read: false,
+      });
+
+      return prize;
+    });
+
+    const profile = await UserRepository.getFullProfile(userId);
+    return { prize: wonPrize, profile };
+  }
+
+  static async convertGemsToXp(userId: string, rawAmount: number) {
+    const amount = Math.round(Number(rawAmount));
+    if (!Number.isFinite(amount) || amount < 10 || amount > 500 || amount % 10 !== 0) {
+      throw new Error("Jumlah Gems untuk dikonversi harus kelipatan 10 (minimal 10, maksimal 500 Gems).");
+    }
+
+    const xpGained = amount * 3;
+    await db.transaction(async (tx) => {
+      const [userRow] = await tx.select().from(users).where(eq(users.uid, userId)).for("update");
+      if (!userRow) throw new Error("Pengguna tidak ditemukan.");
+      if (userRow.gems < amount) {
+        throw new Error(`Saldo Gems tidak mencukupi! Membutuhkan ${amount} Gems.`);
+      }
+
+      const nextGems = userRow.gems - amount;
+      const nextXp = userRow.xp + xpGained;
+      const nextWeeklyXp = (userRow.weeklyXp || 0) + xpGained;
+      const nextLevel = computeLevelFromXp(nextXp, userRow.level);
+
+      await tx
+        .update(users)
+        .set({
+          gems: nextGems,
+          xp: nextXp,
+          weeklyXp: nextWeeklyXp,
+          level: nextLevel,
+          leagueTier: computeLeagueTier(nextWeeklyXp),
+          updatedAt: new Date(),
+        })
+        .where(eq(users.id, userRow.id));
+
+      await tx.insert(walletLedger).values({
+        userId: userRow.id,
+        currency: "gems",
+        delta: -amount,
+        balanceAfter: nextGems,
+        reason: `Konversi ${amount} Gems ke +${xpGained} XP`,
+        referenceId: `convert_${Date.now()}`,
+      });
+
+      await tx.insert(notifications).values({
+        userId: userRow.id,
+        text: `⚡ Konversi berhasil: ${amount} Gems ditukar menjadi +${xpGained} XP!`,
+        type: "reward",
+        read: false,
+      });
+    });
+
+    const profile = await UserRepository.getFullProfile(userId);
+    return { gemsSpent: amount, xpGained, profile };
+  }
+
+  static async addSkill(userId: string, skillName: string) {
+    const cleanSkill = sanitizePlainText(skillName, 40);
+    if (cleanSkill.length < 2) {
+      throw new Error("Nama keahlian minimal 2 karakter.");
+    }
+    const userRow = await UserRepository.getOrCreateUser(userId, "user@skillora.app", "Siswa");
+    const skills = safeParse<any[]>(userRow.skills, ["React", "HTML5", "CSS3", "JavaScript"]);
+    const existingLower = new Set(extractSkillNames(skills).map((s) => s.toLowerCase()));
+
+    if (skills.length >= 24 && !existingLower.has(cleanSkill.toLowerCase())) {
+      throw new Error("Maksimal 24 keahlian dapat disimpan pada profil.");
+    }
+
+    if (!existingLower.has(cleanSkill.toLowerCase())) {
+      skills.push({ name: cleanSkill, level: "Menengah" });
+      await UserRepository.updateUserRow(userRow.id, {
+        skills,
+        updatedAt: new Date(),
+      });
     }
     return UserRepository.getFullProfile(userId);
   }

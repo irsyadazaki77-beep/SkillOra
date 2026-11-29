@@ -2,10 +2,11 @@ import { db } from "../../db/index.js";
 import { quizSessions, users, userAchievements, notifications } from "../../db/schema.js";
 import { UserRepository } from "../repositories/UserRepository.js";
 import { CourseRepository } from "../repositories/CourseRepository.js";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray } from "drizzle-orm";
 import crypto from "crypto";
 import { safeParse } from "../../utils/safeJson.js";
 import { fisherYatesShuffle } from "../utils/shuffle.js";
+import { computeLeagueTier, computeLevelFromXp, getJakartaDateStr } from "../utils/helpers.js";
 
 export interface SanitizedQuestion {
   id: string;
@@ -109,16 +110,28 @@ export class QuizService {
           answers: quizSessions.answers,
         })
         .from(quizSessions)
-        .where(and(eq(quizSessions.userId, profile.id), eq(quizSessions.status, "completed")));
+        .where(
+          and(
+            eq(quizSessions.userId, profile.id),
+            inArray(quizSessions.status, ["submitted", "completed"])
+          )
+        );
 
       const missedMap = new Map<string, StoredQuestion>();
       for (const sess of pastSessions) {
         const qs = safeParse<StoredQuestion[]>(sess.questionsData, []);
         const ans = safeParse<Record<string, number>>(sess.answers, {});
-        for (const q of qs) {
+        for (let idx = 0; idx < qs.length; idx++) {
+          const q = qs[idx];
           if (!q || !q.id) continue;
-          const userAns = ans[q.id];
-          if (userAns !== undefined && Number(userAns) !== Number(q.answerIndex)) {
+          // Support both question-ID keyed and position-index keyed historical answers
+          const userAns =
+            ans[q.id] !== undefined
+              ? ans[q.id]
+              : ans[String(idx)] !== undefined
+                ? ans[String(idx)]
+                : (ans as Record<number, number>)[idx];
+          if (userAns !== undefined && Number(userAns) >= 0 && Number(userAns) !== Number(q.answerIndex)) {
             missedMap.set(q.id, q);
           }
         }
@@ -290,12 +303,13 @@ export class QuizService {
     submittedAnswers: Record<string | number, number>,
     timeSpentSeconds?: number
   ) {
-    return await db.transaction(async (tx) => {
-      const profile = await UserRepository.getFullProfile(userId);
+    const userPreRow = await UserRepository.getOrCreateUser(userId, "user@skillora.app", "Siswa");
+
+    const resultPayload = await db.transaction(async (tx) => {
       const [session] = await tx
         .select()
         .from(quizSessions)
-        .where(and(eq(quizSessions.sessionId, attemptId), eq(quizSessions.userId, profile.id)))
+        .where(and(eq(quizSessions.sessionId, attemptId), eq(quizSessions.userId, userPreRow.id)))
         .for("update");
 
       if (!session) {
@@ -303,11 +317,26 @@ export class QuizService {
       }
 
       const storedQuestions: StoredQuestion[] = safeParse<StoredQuestion[]>(session.questionsData, []);
+      const resolveAnswerChoice = (
+        map: Record<string | number, number>,
+        q: StoredQuestion,
+        idx: number
+      ): number => {
+        const raw =
+          map[idx] !== undefined
+            ? map[idx]
+            : map[String(idx)] !== undefined
+              ? map[String(idx)]
+              : q.id && map[q.id] !== undefined
+                ? map[q.id]
+                : undefined;
+        return raw !== undefined ? Number(raw) : -1;
+      };
 
       if (session.status === "submitted") {
         const answersMap: Record<string | number, number> = safeParse<Record<string | number, number>>(session.answers, {});
         const answersHistory = storedQuestions.map((q, idx) => {
-          const userChoice = answersMap[idx] !== undefined ? answersMap[idx] : -1;
+          const userChoice = resolveAnswerChoice(answersMap, q, idx);
           const isCorrect = userChoice === q.answerIndex;
           return {
             questionIndex: idx,
@@ -336,12 +365,11 @@ export class QuizService {
           durationSeconds: session.durationSeconds,
           timeSpentSeconds: timeSpentSeconds || session.durationSeconds,
           leveledUp: false,
-          profile,
           answersHistory,
         };
       }
 
-      const [userRow] = await tx.select().from(users).where(eq(users.id, profile.id)).for("update");
+      const [userRow] = await tx.select().from(users).where(eq(users.id, userPreRow.id)).for("update");
       if (!userRow) {
         throw new Error("Pengguna tidak ditemukan.");
       }
@@ -352,7 +380,7 @@ export class QuizService {
       let unansweredCount = 0;
 
       const answersHistory = storedQuestions.map((q, idx) => {
-        const userChoice = answersMap[idx] !== undefined ? Number(answersMap[idx]) : -1;
+        const userChoice = resolveAnswerChoice(answersMap, q, idx);
         if (userChoice === -1) {
           unansweredCount++;
           wrongCount++;
@@ -383,14 +411,14 @@ export class QuizService {
       let isFirstTime = false;
       if (session.courseId && session.lessonId) {
         try {
-          const res = await CourseRepository.completeLesson(userRow.id, session.courseId, session.lessonId);
+          const res = await CourseRepository.completeLesson(userRow.id, session.courseId, session.lessonId, tx);
           isFirstTime = res.isFirstTime;
         } catch {
           // continue
         }
       }
 
-      const todayStr = new Date().toISOString().split("T")[0];
+      const todayStr = getJakartaDateStr();
       let lastQuizXpDate = userRow.lastQuizXpDate;
       let dailyQuizXpCount = userRow.dailyQuizXpCount || 0;
 
@@ -419,7 +447,7 @@ export class QuizService {
       const weeklyXp = (userRow.weeklyXp || 0) + finalXp;
       const newStreak = userRow.streak;
 
-      const newLevel = Math.floor(newXp / 500) + 1;
+      const newLevel = computeLevelFromXp(newXp, userRow.level);
       const leveledUp = newLevel > userRow.level;
 
       const dailyQuests = Array.isArray(userRow.dailyQuests) ? [...userRow.dailyQuests] : [];
@@ -436,6 +464,7 @@ export class QuizService {
           gems: newGems,
           streak: newStreak,
           weeklyXp,
+          leagueTier: computeLeagueTier(weeklyXp),
           dailyQuizXpCount: dailyQuizXpCount + finalXp,
           lastQuizXpDate,
           level: newLevel,
@@ -462,7 +491,7 @@ export class QuizService {
         .where(eq(quizSessions.id, session.id));
 
       if (session.courseId && session.lessonId) {
-        await CourseRepository.saveQuizAttempt(userRow.id, session.courseId, session.lessonId, score, passed);
+        await CourseRepository.saveQuizAttempt(userRow.id, session.courseId, session.lessonId, score, passed, tx);
       }
 
       const achievementsList = await tx.select().from(userAchievements).where(eq(userAchievements.userId, userRow.id));
@@ -503,8 +532,6 @@ export class QuizService {
         read: false,
       });
 
-      const updatedProfile = await UserRepository.getFullProfile(userId);
-
       return {
         success: true,
         attemptId: session.sessionId,
@@ -519,10 +546,15 @@ export class QuizService {
         durationSeconds: session.durationSeconds,
         timeSpentSeconds: timeSpentSeconds || session.durationSeconds,
         leveledUp,
-        profile: updatedProfile,
         answersHistory,
       };
     });
+
+    const updatedProfile = await UserRepository.getFullProfile(userId);
+    return {
+      ...resultPayload,
+      profile: updatedProfile,
+    };
   }
 
   static async getAttemptHistory(userId: string) {

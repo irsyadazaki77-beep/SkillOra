@@ -15,6 +15,7 @@ import { and, desc, eq, ne } from "drizzle-orm";
 import { UserRepository } from "../repositories/UserRepository.js";
 import { ensureSeeded } from "../db/seedData.js";
 import { safeParse } from "../../utils/safeJson.js";
+import { extractSkillNames } from "../utils/helpers.js";
 import { resolveTierFromXp } from "./arenaService.js";
 
 function sanitizeSlug(raw: string): string {
@@ -48,8 +49,8 @@ export class CareerExpansionService {
         .where(eq(certificates.userId, userRow.id)),
     ]);
 
-    const userSkillsRaw = safeParse<string[]>(userRow.skills, []);
-    const userSkillsLower = userSkillsRaw.map((s) => String(s).toLowerCase());
+    const userSkills = extractSkillNames(safeParse<unknown[]>(userRow.skills, []));
+    const userSkillsLower = userSkills.map((s) => s.toLowerCase());
     const appStatusMap = new Map(userApps.map((a) => [a.jobId, a.status]));
 
     const labBonus = Math.min(15, passedLabs.length * 5);
@@ -273,7 +274,7 @@ export class CareerExpansionService {
       xp: userRow.xp,
       streak: userRow.streak,
       leagueTier: resolveTierFromXp(userRow.weeklyXp || 0),
-      skills: safeParse<string[]>(userRow.skills, []),
+      skills: extractSkillNames(safeParse<unknown[]>(userRow.skills, [])),
       stats: {
         verifiedCertificates: certs.length,
         passedLabs: labHighlights.length,
