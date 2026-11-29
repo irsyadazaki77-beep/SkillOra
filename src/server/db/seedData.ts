@@ -28,6 +28,7 @@ import {
 import {
   COURSE_2026_BLUEPRINTS,
   CURRICULUM_2026_MARKER,
+  CURRICULUM_2026_V2_MARKER,
   buildEnriched2026Markdown,
   enrichQuestionWithOptionAnalysis,
 } from "../data/curriculum2026Upgrade.ts";
@@ -473,9 +474,9 @@ async function runSeed() {
   const [{ value: enriched2026LessonsCount }] = await db
     .select({ value: count() })
     .from(lessons)
-    .where(like(lessons.contentMarkdown, `%${CURRICULUM_2026_MARKER}%`));
+    .where(like(lessons.contentMarkdown, `%${CURRICULUM_2026_V2_MARKER}%`));
 
-  if (Number(existingCoursesCount) < allSeedCourses.length || Number(enriched2026LessonsCount) < 46) {
+  if (Number(existingCoursesCount) < allSeedCourses.length || Number(enriched2026LessonsCount) < 47) {
     for (const item of allSeedCourses) {
       const enrichment = COURSE_ENRICHMENTS[item.id];
       const bp2026 = COURSE_2026_BLUEPRINTS[item.id];
@@ -541,7 +542,7 @@ async function runSeed() {
               ? (les as any).contentBlocks.map((b: any) => b.content).join("\n\n")
               : (les as any).notes || `Materi pembelajaran terstruktur untuk ${les.title}.`;
 
-        const mdContent = buildEnriched2026Markdown(item.id, les.title, baseMdContent, idx);
+        const mdContent = buildEnriched2026Markdown(item.id, les.title, baseMdContent, idx, les.id);
 
         const rawQuestions: any[] = Array.isArray(les.questions) ? les.questions : [];
         const enrichedQuestions = rawQuestions.map((q) =>

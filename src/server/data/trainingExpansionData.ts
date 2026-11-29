@@ -119,7 +119,7 @@ export const COURSE_ENRICHMENTS: Record<string, CourseEnrichmentSpec> = {
     },
     extraLessons: [
       {
-        id: "tpa_3",
+        id: "tpa_4",
         title: "Tes Spasial, Rotasi 3D, & Ketahanan Psikotes Kraepelin",
         xp: 140,
         estimatedMinutes: 18,

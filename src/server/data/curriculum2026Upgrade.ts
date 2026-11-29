@@ -1,4 +1,7 @@
+import { LESSON_DEEP_CONTENT } from "./lessons/index.js";
+
 export const CURRICULUM_2026_MARKER = "### Studi Kasus Industri Indonesia & Tren 2026";
+export const CURRICULUM_2026_V2_MARKER = "<!-- skillora-curriculum-v2 -->";
 
 export interface Course2026Blueprint {
   description2026: string;
@@ -906,35 +909,49 @@ CMD ["node", "dist/server.js"]`,
 };
 
 /**
- * Enriches a lesson's markdown content with the 2026 Industry Case Study,
- * Cheat Sheet & Exam Traps, and Ready-to-Use Work Template if not already present.
+ * Enriches a lesson's markdown content with lesson-specific deep core material,
+ * 2026 Industry Case Study, Cheat Sheet & Exam Traps, and Ready-to-Use Work Template.
  */
 export function buildEnriched2026Markdown(
   courseId: string,
   lessonTitle: string,
   baseMarkdown: string,
-  lessonIdx: number
+  lessonIdx: number,
+  lessonId?: string
 ): string {
-  if (baseMarkdown.includes(CURRICULUM_2026_MARKER)) {
+  if (baseMarkdown.includes(CURRICULUM_2026_V2_MARKER)) {
     return baseMarkdown;
   }
 
+  const lessonDeep = lessonId ? LESSON_DEEP_CONTENT[lessonId] : undefined;
   const bp = COURSE_2026_BLUEPRINTS[courseId];
-  if (!bp) {
+
+  if (!lessonDeep && !bp) {
     return baseMarkdown;
   }
 
-  const cheatList = bp.cheatSheet2026.map((item) => `- ${item}`).join("\n");
-  const trapList = bp.commonTraps2026.map((item) => `- ${item}`).join("\n");
-  const stepList = bp.stepByStepGuide2026
+  // Strip legacy v1 appended block if present so v2 cleanly replaces generic course boilerplate
+  const cleanBase = baseMarkdown.includes(CURRICULUM_2026_MARKER)
+    ? baseMarkdown.split(CURRICULUM_2026_MARKER)[0].trim()
+    : baseMarkdown.trim();
+
+  const source = lessonDeep || bp!;
+  const cheatList = source.cheatSheet2026.map((item) => `- ${item}`).join("\n");
+  const trapList = source.commonTraps2026.map((item) => `- ${item}`).join("\n");
+  const stepList = source.stepByStepGuide2026
     .map((step, idx) => `${idx + 1}. ${step}`)
     .join("\n");
+
+  const coreParts = [cleanBase];
+  if (lessonDeep?.deepCoreMarkdown) {
+    coreParts.push(lessonDeep.deepCoreMarkdown.trim());
+  }
 
   const sectionCaseStudy = `${CURRICULUM_2026_MARKER}
 
 Konteks penerapan nyata untuk topik **${lessonTitle}**:
 
-${bp.caseStudy2026}`;
+${source.caseStudy2026}`;
 
   const sectionCheatSheet = `### Cheat Sheet, Rumus Cepat & Jebakan Soal Umum
 
@@ -947,16 +964,16 @@ ${trapList}`;
 
   const sectionTemplate = `### Template Kerja Siap Pakai & Panduan Praktik
 
-Gunakan kerangka kerja berikut untuk menyelesaikan tugas praktik, studi kasus, maupun pekerjaan nyata secara terstruktur (*${bp.templateTitle2026}*):
+Gunakan kerangka kerja berikut untuk menyelesaikan tugas praktik, studi kasus, maupun pekerjaan nyata secara terstruktur (*${source.templateTitle2026}*):
 
-\`\`\`${bp.templateLanguage}
-${bp.workTemplate2026}
+\`\`\`${source.templateLanguage}
+${source.workTemplate2026}
 \`\`\`
 
 **Panduan Praktik Langkah demi Langkah (Sesi ${lessonIdx + 1}):**
 ${stepList}`;
 
-  return `${baseMarkdown.trim()}\n\n${sectionCaseStudy}\n\n${sectionCheatSheet}\n\n${sectionTemplate}`;
+  return `${coreParts.join("\n\n")}\n\n${sectionCaseStudy}\n\n${sectionCheatSheet}\n\n${sectionTemplate}\n\n${CURRICULUM_2026_V2_MARKER}`;
 }
 
 /**
