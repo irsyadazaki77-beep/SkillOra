@@ -2311,29 +2311,32 @@ export function buildEnrichedLessonAssets(
   const questions: any[] = Array.isArray(lesson.questions) ? lesson.questions : [];
   const primarySkill = courseSkills?.[lessonIdx % Math.max(1, courseSkills.length)] || "Konsep Inti";
 
-  // Ensure at least 1-2 inline knowledge checks per lesson derived cleanly from real questions
-  if (rawInlineChecks.length === 0 && questions.length > 0) {
-    const qFirst = questions[0];
-    rawInlineChecks.push({
-      id: `ic_${lesson.id}_1`,
-      afterParagraph: 1,
-      question: qFirst.text,
-      options: qFirst.options,
-      answerIndex: qFirst.answerIndex,
-      explanation: qFirst.explanation,
-      competencyTag: qFirst.competencyTag || primarySkill,
-    });
-    if (questions.length >= 3) {
-      const qMid = questions[2];
+  // Ensure at least 2 inline knowledge checks per lesson when >= 3 questions exist
+  if (rawInlineChecks.length < 2 && questions.length > 0) {
+    const existingQuestions = new Set(rawInlineChecks.map((c) => c.question));
+    const pushInlineCheck = (q: any, suffix: string, afterParagraph: number) => {
+      if (!q || existingQuestions.has(q.text)) return;
+      existingQuestions.add(q.text);
       rawInlineChecks.push({
-        id: `ic_${lesson.id}_2`,
-        afterParagraph: 3,
-        question: qMid.text,
-        options: qMid.options,
-        answerIndex: qMid.answerIndex,
-        explanation: qMid.explanation,
-        competencyTag: qMid.competencyTag || primarySkill,
+        id: `ic_${lesson.id}_${suffix}`,
+        afterParagraph,
+        question: q.text,
+        options: q.options,
+        answerIndex: q.answerIndex,
+        explanation: q.explanation,
+        competencyTag: q.competencyTag || primarySkill,
       });
+    };
+
+    if (rawInlineChecks.length === 0) {
+      pushInlineCheck(questions[0], "1", 1);
+    }
+    if (rawInlineChecks.length < 2 && questions.length >= 3) {
+      const candidate =
+        !existingQuestions.has(questions[2]?.text)
+          ? questions[2]
+          : questions.find((q) => !existingQuestions.has(q.text));
+      pushInlineCheck(candidate, "2", 3);
     }
   }
 
@@ -2343,19 +2346,22 @@ export function buildEnrichedLessonAssets(
 
   // Ensure at least 3-4 high-signal flashcards per lesson including 2026 flashcards
   const bp2026 = COURSE_2026_BLUEPRINTS[courseId];
-  if (flashcards.length === 0) {
+  if (flashcards.length < 3) {
     const enrichment = COURSE_ENRICHMENTS[courseId];
     if (lessonIdx === 0 && enrichment?.customFlashcards?.length) {
-      flashcards.push(...enrichment.customFlashcards.slice(0, 3));
+      for (const cf of enrichment.customFlashcards.slice(0, 3)) {
+        if (!flashcards.some((f) => f.id === cf.id || f.front === cf.front)) {
+          flashcards.push(cf);
+        }
+      }
     }
 
-    const needed = Math.max(0, 3 - flashcards.length);
-    for (let i = 0; i < Math.min(questions.length, needed + 1); i++) {
+    for (let i = 0; i < questions.length && flashcards.length < 3; i++) {
       const q = questions[i];
       if (!q || !Array.isArray(q.options)) continue;
       const correctAnswer = q.options[q.answerIndex] || "";
       const cardId = `fc_${lesson.id}_${i + 1}`;
-      if (!flashcards.some((f) => f.id === cardId)) {
+      if (!flashcards.some((f) => f.id === cardId || f.front === q.text)) {
         flashcards.push({
           id: cardId,
           front: q.text,

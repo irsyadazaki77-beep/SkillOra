@@ -29,9 +29,14 @@ import {
   COURSE_2026_BLUEPRINTS,
   CURRICULUM_2026_MARKER,
   CURRICULUM_2026_V2_MARKER,
+  CURRICULUM_2026_V3_MARKER,
   buildEnriched2026Markdown,
   enrichQuestionWithOptionAnalysis,
 } from "../data/curriculum2026Upgrade.ts";
+import {
+  COURSE_EXTRA_MODULES_V3,
+  LESSON_EXTRA_QUESTIONS,
+} from "../data/lessons/index.ts";
 import { count, eq, like } from "drizzle-orm";
 import { ensureSchema } from "./ensureSchema.ts";
 
@@ -474,9 +479,9 @@ async function runSeed() {
   const [{ value: enriched2026LessonsCount }] = await db
     .select({ value: count() })
     .from(lessons)
-    .where(like(lessons.contentMarkdown, `%${CURRICULUM_2026_V2_MARKER}%`));
+    .where(like(lessons.contentMarkdown, `%${CURRICULUM_2026_V3_MARKER}%`));
 
-  if (Number(existingCoursesCount) < allSeedCourses.length || Number(enriched2026LessonsCount) < 47) {
+  if (Number(existingCoursesCount) < allSeedCourses.length || Number(enriched2026LessonsCount) < 66) {
     for (const item of allSeedCourses) {
       const enrichment = COURSE_ENRICHMENTS[item.id];
       const bp2026 = COURSE_2026_BLUEPRINTS[item.id];
@@ -531,6 +536,7 @@ async function runSeed() {
       const combinedLessons: any[] = [
         ...(Array.isArray(item.lessons) ? item.lessons : []),
         ...(Array.isArray(enrichment?.extraLessons) ? enrichment.extraLessons : []),
+        ...(Array.isArray(COURSE_EXTRA_MODULES_V3[item.id]) ? COURSE_EXTRA_MODULES_V3[item.id] : []),
       ];
 
       let idx = 0;
@@ -544,7 +550,19 @@ async function runSeed() {
 
         const mdContent = buildEnriched2026Markdown(item.id, les.title, baseMdContent, idx, les.id);
 
-        const rawQuestions: any[] = Array.isArray(les.questions) ? les.questions : [];
+        const baseQuestions: any[] = Array.isArray(les.questions) ? les.questions : [];
+        const extraQuestions: any[] = Array.isArray(LESSON_EXTRA_QUESTIONS[les.id])
+          ? LESSON_EXTRA_QUESTIONS[les.id]
+          : [];
+        const seenQuestionIds = new Set(baseQuestions.map((q: any) => q.id));
+        const rawQuestions: any[] = [
+          ...baseQuestions,
+          ...extraQuestions.filter((q: any) => {
+            if (!q?.id || seenQuestionIds.has(q.id)) return false;
+            seenQuestionIds.add(q.id);
+            return true;
+          }),
+        ];
         const enrichedQuestions = rawQuestions.map((q) =>
           enrichQuestionWithOptionAnalysis(q, q?.competencyTag || resolvedSkills[0] || "Kompetensi Inti")
         );

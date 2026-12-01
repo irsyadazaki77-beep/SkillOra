@@ -2,6 +2,7 @@ import { LESSON_DEEP_CONTENT } from "./lessons/index.js";
 
 export const CURRICULUM_2026_MARKER = "### Studi Kasus Industri Indonesia & Tren 2026";
 export const CURRICULUM_2026_V2_MARKER = "<!-- skillora-curriculum-v2 -->";
+export const CURRICULUM_2026_V3_MARKER = "<!-- skillora-curriculum-v3 -->";
 
 export interface Course2026Blueprint {
   description2026: string;
@@ -919,7 +920,7 @@ export function buildEnriched2026Markdown(
   lessonIdx: number,
   lessonId?: string
 ): string {
-  if (baseMarkdown.includes(CURRICULUM_2026_V2_MARKER)) {
+  if (baseMarkdown.includes(CURRICULUM_2026_V3_MARKER)) {
     return baseMarkdown;
   }
 
@@ -973,7 +974,7 @@ ${source.workTemplate2026}
 **Panduan Praktik Langkah demi Langkah (Sesi ${lessonIdx + 1}):**
 ${stepList}`;
 
-  return `${coreParts.join("\n\n")}\n\n${sectionCaseStudy}\n\n${sectionCheatSheet}\n\n${sectionTemplate}\n\n${CURRICULUM_2026_V2_MARKER}`;
+  return `${coreParts.join("\n\n")}\n\n${sectionCaseStudy}\n\n${sectionCheatSheet}\n\n${sectionTemplate}\n\n${CURRICULUM_2026_V3_MARKER}`;
 }
 
 /**
