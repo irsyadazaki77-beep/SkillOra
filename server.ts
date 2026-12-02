@@ -204,6 +204,14 @@ app.use(express.urlencoded({ limit: "2mb", extended: true }));
 // API Router Setup
 const apiRouter = express.Router();
 
+// Ensure DB schema is initialized before non-health API requests (cached instant no-op once ready)
+apiRouter.use(async (req, _res, next) => {
+  if (req.path !== "/health") {
+    await ensureSchema();
+  }
+  next();
+});
+
 // User Identity & Session Middleware
 apiRouter.use(userContextMiddleware);
 
@@ -303,13 +311,15 @@ apiRouter.use(globalErrorHandler);
 app.use("/api/v1", apiLimiter, apiRouter);
 app.use("/api", apiLimiter, apiRouter);
 
-const PORT = 3000;
+const PORT = Number(process.env.PORT) || 3000;
 
 async function startServer() {
-  // Ensure missing columns/tables exist before seeding and serving requests
-  await ensureSchema();
-  // Ensure baseline catalog data is seeded idempotently into PostgreSQL
-  ensureSeeded().catch((err) => console.warn("Initial seed warning:", err));
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection caught:", reason);
+  });
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught exception caught:", err);
+  });
 
   const httpServer = http.createServer(app);
   attachWsHub(httpServer);
@@ -345,8 +355,16 @@ async function startServer() {
     });
   }
 
+  httpServer.on("error", (err) => {
+    console.error("HTTP server error:", err);
+  });
+
   httpServer.listen(PORT, "0.0.0.0", () => {
     console.log(`🚀 Skillora Platform Backend & WebSocket Server running on http://0.0.0.0:${PORT}`);
+    // Run schema verification & idempotent catalog seeding asynchronously so port 3000 binds immediately
+    ensureSchema()
+      .then(() => ensureSeeded())
+      .catch((err) => console.warn("Initial schema/seed warning:", err));
   });
 
   const shutdown = (signal: string) => {
@@ -364,15 +382,12 @@ async function startServer() {
 
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
-  process.on("unhandledRejection", (reason) => {
-    console.error("Unhandled promise rejection caught:", reason);
-  });
-  process.on("uncaughtException", (err) => {
-    console.error("Uncaught exception caught:", err);
-  });
 }
 
 if (!process.env.VITEST) {
-  startServer();
+  startServer().catch((err) => {
+    console.error("Failed to start Skillora server:", err);
+    process.exit(1);
+  });
 }
 export { app };

@@ -7,13 +7,7 @@ export default defineConfig(() => {
   return {
     plugins: [react(), tailwindcss()],
     optimizeDeps: {
-      entries: [
-        'index.html',
-        'src/main.tsx',
-        'src/App.tsx',
-        'src/components/*.tsx',
-        'src/features/**/*.tsx',
-      ],
+      entries: ['index.html'],
     },
     resolve: {
       dedupe: ['react', 'react-dom', 'react-router-dom', 'react-router', 'motion', 'framer-motion'],
