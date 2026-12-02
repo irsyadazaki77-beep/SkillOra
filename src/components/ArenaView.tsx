@@ -187,15 +187,18 @@ export function ArenaView({ profile, onProfileUpdate, showToast }: ArenaViewProp
     };
   }, [activeTab]);
 
-  // Live countdown for active Battle round
+  const submitTryoutRef = useRef<() => void>(() => {});
+  const autoSubmittedRef = useRef(false);
+
+  // Live countdown for active Battle round (only update state when whole seconds change)
   useEffect(() => {
     if (!roomState || roomState.status !== "active" || !roomState.roundEndsAt) {
-      setRoundSecondsLeft(0);
+      setRoundSecondsLeft((prev) => (prev === 0 ? prev : 0));
       return;
     }
     const tick = () => {
       const rem = Math.max(0, Math.ceil((roomState.roundEndsAt - Date.now()) / 1000));
-      setRoundSecondsLeft(rem);
+      setRoundSecondsLeft((prev) => (prev === rem ? prev : rem));
     };
     tick();
     const timer = setInterval(tick, 250);
@@ -213,22 +216,28 @@ export function ArenaView({ profile, onProfileUpdate, showToast }: ArenaViewProp
       .finally(() => setLoadingTryouts(false));
   }, [activeTab]);
 
-  // Countdown for active Tryout
+  // Countdown for active Tryout (pure state tick; submission happens cleanly in effect below)
   useEffect(() => {
     if (!activeTryout || tryoutReport) return;
     if (tryoutSecondsLeft <= 0) return;
     const interval = setInterval(() => {
-      setTryoutSecondsLeft((s) => {
-        if (s <= 1) {
-          clearInterval(interval);
-          handleSubmitTryout();
-          return 0;
-        }
-        return s - 1;
-      });
+      setTryoutSecondsLeft((s) => (s <= 1 ? 0 : s - 1));
     }, 1000);
     return () => clearInterval(interval);
   }, [activeTryout, tryoutReport, tryoutSecondsLeft > 0]);
+
+  useEffect(() => {
+    if (
+      activeTryout &&
+      !tryoutReport &&
+      tryoutSecondsLeft === 0 &&
+      tryoutStartedAt > 0 &&
+      !autoSubmittedRef.current
+    ) {
+      autoSubmittedRef.current = true;
+      submitTryoutRef.current();
+    }
+  }, [activeTryout, tryoutReport, tryoutSecondsLeft, tryoutStartedAt]);
 
   // Fetch League when League tab active
   useEffect(() => {
@@ -250,6 +259,7 @@ export function ArenaView({ profile, onProfileUpdate, showToast }: ArenaViewProp
   };
 
   const handleStartTryout = (pkg: TryoutPackage) => {
+    autoSubmittedRef.current = false;
     setActiveTryout(pkg);
     setTryoutIdx(0);
     setTryoutAnswers({});
@@ -279,6 +289,7 @@ export function ArenaView({ profile, onProfileUpdate, showToast }: ArenaViewProp
       setSubmittingTryout(false);
     }
   };
+  submitTryoutRef.current = handleSubmitTryout;
 
   const formatTimer = (sec: number) => {
     const m = Math.floor(sec / 60);

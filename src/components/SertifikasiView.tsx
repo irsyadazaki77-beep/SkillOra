@@ -128,54 +128,58 @@ export function SertifikasiView({
   };
 
   return (
-    <div className="max-w-7xl mx-auto space-y-6">
-      {/* Banner */}
-      <div className="p-6 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 text-white rounded-3xl relative overflow-hidden shadow-xl space-y-4">
-        <div className="max-w-2xl relative z-10 space-y-3">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/30 text-xs font-bold">
-            <Award className="w-3.5 h-3.5 text-amber-400" />
-            Portal Evaluasi & Validasi Sertifikat Industri
+    <div className="w-full space-y-6 py-2">
+      {/* Editorial Header */}
+      <header className="space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          Belajar &amp; Praktik · Evaluasi Proyek &amp; Sertifikasi
+        </p>
+        <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
+          Proyek &amp; Sertifikat Terverifikasi
+        </h1>
+        <p className="text-sm text-zinc-500 dark:text-zinc-400 max-w-3xl leading-relaxed">
+          Kumpulkan proyek akhir kursus, dapatkan penilaian mentor, dan terbitkan sertifikat digital dilengkapi kode verifikasi publik untuk CV dan HRD.
+        </p>
+      </header>
+
+      {/* 3-Step Certification Strip */}
+      <section aria-label="Alur penerbitan sertifikat" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
+          <span className="w-6 h-6 rounded-md bg-emerald-600 text-white font-mono font-bold flex items-center justify-center text-xs shrink-0">
+            1
           </span>
-          <h1 className="text-2xl sm:text-3xl font-black tracking-tight">Sertifikat Digital Terverifikasi</h1>
-          <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-            Sertifikat diterbitkan setelah memenuhi seluruh kriteria kelulusan. Dilengkapi dengan kode unik blockchain untuk verifikasi publik.
-          </p>
-        </div>
-
-        {/* GUIDANCE BANNER: CARA MENGUNDUH SERTIFIKAT */}
-        <div className="p-4 bg-emerald-950/80 border border-emerald-500/40 rounded-2xl space-y-2.5 backdrop-blur-xs">
-          <div className="flex items-center gap-2 text-emerald-400 font-extrabold text-xs uppercase tracking-wider">
-            <Sparkles className="w-4 h-4 text-amber-300 animate-pulse" />
-            <span>Cara Mengunduh Sertifikat PDF Anda (3 Langkah Mudah)</span>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="p-2.5 bg-white/10 rounded-xl flex items-start gap-2 border border-white/10">
-              <span className="w-5 h-5 rounded-md bg-emerald-500 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">1</span>
-              <div>
-                <strong className="block text-white font-bold text-xs">Pilih Program</strong>
-                <p className="text-xs text-slate-300">Pilih kursus yang sudah selesai 100%.</p>
-              </div>
-            </div>
-
-            <div className="p-2.5 bg-white/10 rounded-xl flex items-start gap-2 border border-white/10">
-              <span className="w-5 h-5 rounded-md bg-amber-400 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">2</span>
-              <div>
-                <strong className="block text-white font-bold text-xs">Klik Buka Sertifikat</strong>
-                <p className="text-xs text-slate-300">Klik tombol hijau "📥 Buka & Unduh PDF".</p>
-              </div>
-            </div>
-
-            <div className="p-2.5 bg-white/10 rounded-xl flex items-start gap-2 border border-white/10">
-              <span className="w-5 h-5 rounded-md bg-teal-400 text-slate-950 font-black flex items-center justify-center text-xs shrink-0">3</span>
-              <div>
-                <strong className="block text-white font-bold text-xs">Simpan Sebagai PDF</strong>
-                <p className="text-xs text-slate-300">Klik "Unduh PDF Resmi" atau "Save as PDF".</p>
-              </div>
-            </div>
+          <div className="space-y-0.5">
+            <h2 className="text-xs font-semibold text-zinc-950 dark:text-white">Pilih Program</h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Pilih kursus di panel kiri yang materinya sudah selesai 100%.
+            </p>
           </div>
         </div>
-      </div>
+
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
+          <span className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-800 text-white font-mono font-bold flex items-center justify-center text-xs shrink-0">
+            2
+          </span>
+          <div className="space-y-0.5">
+            <h2 className="text-xs font-semibold text-zinc-950 dark:text-white">Kumpulkan Proyek</h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Kirim tautan repositori proyek untuk dinilai hingga berstatus lulus.
+            </p>
+          </div>
+        </div>
+
+        <div className="p-3.5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 flex items-start gap-3">
+          <span className="w-6 h-6 rounded-md bg-zinc-900 dark:bg-zinc-800 text-white font-mono font-bold flex items-center justify-center text-xs shrink-0">
+            3
+          </span>
+          <div className="space-y-0.5">
+            <h2 className="text-xs font-semibold text-zinc-950 dark:text-white">Buka &amp; Simpan PDF</h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Klik Buka Sertifikat lalu simpan sebagai PDF resmi dengan kode unik.
+            </p>
+          </div>
+        </div>
+      </section>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Left Column: Course Selector & History */}

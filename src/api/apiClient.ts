@@ -111,8 +111,37 @@ class ApiClient {
     const customHeaders = (options.headers as Record<string, string>) || {};
     let headers = await this.getHeaders(customHeaders, false);
 
+    const isLongEndpoint =
+      endpoint.includes("/ai/") ||
+      endpoint.includes("/interview") ||
+      endpoint.includes("/lab/") ||
+      endpoint.includes("/evaluate");
+    const timeoutMs = isLongEndpoint ? 60_000 : 25_000;
+
+    const fetchWithTimeout = async (reqHeaders: Record<string, string>) => {
+      const controller = new AbortController();
+      const callerSignal = options.signal;
+      const onCallerAbort = () => controller.abort();
+      if (callerSignal) {
+        if (callerSignal.aborted) {
+          controller.abort();
+        } else {
+          callerSignal.addEventListener("abort", onCallerAbort, { once: true });
+        }
+      }
+      const timerId = setTimeout(() => controller.abort(), timeoutMs);
+      try {
+        return await fetch(url, { ...options, headers: reqHeaders, signal: controller.signal });
+      } finally {
+        clearTimeout(timerId);
+        if (callerSignal) {
+          callerSignal.removeEventListener("abort", onCallerAbort);
+        }
+      }
+    };
+
     try {
-      let response = await fetch(url, { ...options, headers });
+      let response = await fetchWithTimeout(headers);
 
       // If Firebase ID token expired transiently, force-refresh once and retry
       if (
@@ -122,7 +151,7 @@ class ApiClient {
         !Object.keys(customHeaders).some((k) => k.toLowerCase() === "authorization")
       ) {
         headers = await this.getHeaders(customHeaders, true);
-        response = await fetch(url, { ...options, headers });
+        response = await fetchWithTimeout(headers);
       }
 
       let data: any = {};
@@ -157,6 +186,9 @@ class ApiClient {
       return data as T;
     } catch (err: any) {
       if (err instanceof ApiError) throw err;
+      if (err?.name === "AbortError") {
+        throw new ApiError("Permintaan melebihi batas waktu. Periksa koneksi lalu coba lagi.", 408);
+      }
       throw new ApiError(err.message || "Network error occurred", 500);
     }
   }

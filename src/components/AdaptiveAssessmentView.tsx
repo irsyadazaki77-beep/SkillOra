@@ -1,6 +1,5 @@
 import React, { useState, useEffect } from "react";
 import {
-  Brain,
   Play,
   CheckCircle2,
   XCircle,
@@ -18,6 +17,7 @@ import { adaptiveApi } from "../api/apiClient";
 import { AdaptiveAssessmentState, Profile } from "../types";
 import { playSound } from "../utils/sound";
 import { ROUTES } from "../routes";
+import { SectionSubNav, CAREER_SUB_NAV } from "./ui/SectionSubNav";
 
 interface AdaptiveAssessmentViewProps {
   profile: Profile;
@@ -118,30 +118,31 @@ export function AdaptiveAssessmentView({
   };
 
   return (
-    <div className="space-y-6 py-2">
-      {/* Header */}
-      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2 max-w-2xl">
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-400">
-            <Brain className="w-4 h-4" />
-            <span>Computerized Adaptive Testing (CAT) · Gemini 4</span>
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
-            Asesmen Kompetensi AI Adaptif
+    <div className="space-y-6 pb-16 lg:pb-8">
+      <SectionSubNav items={CAREER_SUB_NAV} ariaLabel="Navigasi Persiapan Karier" />
+
+      {/* Editorial Header */}
+      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-zinc-200/90 dark:border-zinc-800/90">
+        <div className="space-y-1.5 max-w-2xl">
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            Asesmen adaptif (CAT) · Level 1–5
+          </p>
+          <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+            Asesmen Kompetensi Adaptif
           </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Tingkat kesulitan soal (Level 1–5) menyesuaikan jawaban Anda secara dinamis untuk mengukur skor kemampuan riil serta memetakan topik kelemahan secara presisi.
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            Tingkat kesulitan soal menyesuaikan jawaban Anda secara dinamis untuk mengukur kemampuan riil dan memetakan topik yang perlu diperkuat.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700 self-start md:self-center shrink-0">
+        <div className="inline-flex items-center p-1 bg-zinc-100/90 dark:bg-zinc-900 rounded-lg border border-zinc-200/80 dark:border-zinc-800 self-start md:self-auto shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("test")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === "test"
-                ? "bg-emerald-600 text-white shadow-xs"
-                : "text-slate-300 hover:text-white"
+                ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-2xs"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
             }`}
           >
             <Play className="w-3.5 h-3.5" /> Sesi Asesmen
@@ -152,16 +153,16 @@ export function AdaptiveAssessmentView({
               setActiveTab("history");
               loadHistory();
             }}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
               activeTab === "history"
-                ? "bg-emerald-600 text-white shadow-xs"
-                : "text-slate-300 hover:text-white"
+                ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-2xs"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
             }`}
           >
             <History className="w-3.5 h-3.5" /> Riwayat ({history.length})
           </button>
         </div>
-      </div>
+      </header>
 
       {activeTab === "history" ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">

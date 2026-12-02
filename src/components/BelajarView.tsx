@@ -13,7 +13,6 @@ import { CareerJourneyStepper } from "../features/learning/components/CareerJour
 import { SmartRoadmapCard } from "./SmartRoadmapCard";
 import { Terminal, Trophy, ArrowUpRight, Compass, ChevronDown, ChevronUp } from "lucide-react";
 
-const AutoCvModal = lazy(() => import("./AutoCvModal").then((m) => ({ default: m.AutoCvModal })));
 const CareerReadinessCalculator = lazy(() =>
   import("./CareerReadinessCalculator").then((m) => ({ default: m.CareerReadinessCalculator }))
 );
@@ -31,6 +30,17 @@ interface BelajarViewProps {
   [key: string]: any;
 }
 
+function resolveTargetRole(profile: Profile): string {
+  const goal = (profile.learningGoal || "").toLowerCase();
+  if (goal === "upskill") return "Kesiapan BUMN & TPA";
+  if (goal === "sertifikasi") return "Fullstack Engineer";
+  if (goal === "kuliah") return "Frontend Engineer";
+  if (profile.role && !["Guest", "Pelajar Siap Kerja", "Mahasiswa & Talenta Karir"].includes(profile.role)) {
+    return profile.role;
+  }
+  return "Frontend Engineer";
+}
+
 export function BelajarView({
   courses = [],
   profile,
@@ -40,11 +50,10 @@ export function BelajarView({
   handleGetFlashChallenge,
 }: BelajarViewProps) {
   const navigate = useNavigate();
-  const [targetRole] = useState<string>("Frontend Engineer");
-  const [showAutoCvModal, setShowAutoCvModal] = useState<boolean>(false);
+  const targetRole = useMemo(() => resolveTargetRole(profile), [profile]);
   const [showCalculator, setShowCalculator] = useState<boolean>(false);
   const [showRoadmap, setShowRoadmap] = useState<boolean>(false);
-  const [selectedCategory, setSelectedCategory] = useState<string>("semua");
+  const [selectedCategory, setSelectedCategory] = useState<string>("Semua");
   const [selectedActiveCourseIndex, setSelectedActiveCourseIndex] = useState<number>(0);
   const [claimingQuestId, setClaimingQuestId] = useState<string | null>(null);
   const [savingWeeklyGoal, setSavingWeeklyGoal] = useState(false);
@@ -96,6 +105,15 @@ export function BelajarView({
     [safeCourses]
   );
 
+  const completedLessonsCount = useMemo(
+    () =>
+      safeCourses.reduce(
+        (sum, course) => sum + (course.lessons?.filter((l) => l.completed).length || 0),
+        0
+      ),
+    [safeCourses]
+  );
+
   const primaryActiveCourse = useMemo(() => {
     if (activeCourses.length > 0) {
       const idx = Math.min(selectedActiveCourseIndex, activeCourses.length - 1);
@@ -111,6 +129,13 @@ export function BelajarView({
       primaryActiveCourse?.lessons?.[0],
     [primaryActiveCourse]
   );
+
+  const nextLessonPath = useMemo(() => {
+    if (activeCourses.length > 0 && primaryActiveCourse && activeLesson) {
+      return `/belajar/kursus/${primaryActiveCourse.id}/materi/${activeLesson.id}`;
+    }
+    return "/belajar/katalog";
+  }, [activeCourses.length, primaryActiveCourse, activeLesson]);
 
   const roleSkillRequirements: Record<string, string[]> = {
     "Frontend Engineer": ["React", "TypeScript", "Tailwind CSS", "REST API", "Git"],
@@ -155,19 +180,27 @@ export function BelajarView({
     return { matched, missing, gapPercentage };
   }, [requiredSkills, userSkillsList, profile]);
 
-  const categories = ["semua", "Programming", "UI/UX", "BUMN", "Data"];
+  // Dynamic categories derived from actual course catalog (prevents empty filter tabs)
+  const categories = useMemo(() => {
+    const unique = Array.from(
+      new Set(safeCourses.map((c) => c.category).filter((cat): cat is string => Boolean(cat)))
+    );
+    return ["Semua", ...unique];
+  }, [safeCourses]);
 
   const filteredRecommendedCourses = useMemo(() => {
     let list = safeCourses;
-    if (selectedCategory !== "semua") {
-      list = list.filter(
-        (c) => c && c.category?.toLowerCase().includes(selectedCategory.toLowerCase())
-      );
+    if (selectedCategory !== "Semua") {
+      list = list.filter((c) => c && c.category === selectedCategory);
     }
     return list.slice(0, 3);
   }, [safeCourses, selectedCategory]);
 
-  const completedCoursesCount = profile?.certifiedCourses?.length || 0;
+  const completedCoursesCount = useMemo(() => {
+    const byLessons = safeCourses.filter((c) => getCourseProgress(c) === 100).length;
+    return Math.max(byLessons, profile?.certifiedCourses?.length || 0);
+  }, [safeCourses, profile?.certifiedCourses]);
+
   const certifiedCoursesCount =
     profile?.certificates?.length || profile?.certifiedCourses?.length || 0;
   const isNewUser = activeCourses.length === 0 && completedCoursesCount === 0;
@@ -177,8 +210,8 @@ export function BelajarView({
       {/* ZONE 1: Editorial Greeting Header */}
       <BelajarHeader
         profile={profile}
-        activeCourseTitle={primaryActiveCourse?.title}
-        setShowAutoCvModal={setShowAutoCvModal}
+        activeCourseTitle={activeCourses.length > 0 ? primaryActiveCourse?.title : undefined}
+        onNavigateToJelajahi={() => navigate("/jelajahi")}
         showCalculator={showCalculator}
         setShowCalculator={setShowCalculator}
       />
@@ -206,7 +239,7 @@ export function BelajarView({
       {/* ZONE 2: Unified Hairline KPI Strip */}
       <BelajarMetricsStrip
         activeCourses={activeCourses}
-        primaryActiveCourse={primaryActiveCourse}
+        primaryActiveCourse={activeCourses.length > 0 ? primaryActiveCourse : undefined}
         skillGapPercentage={skillGapAnalysis.gapPercentage}
         targetRole={targetRole}
         completedCoursesCount={completedCoursesCount}
@@ -222,6 +255,15 @@ export function BelajarView({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Main Focused Column (8 cols) */}
         <div className="lg:col-span-8 space-y-6 min-w-0">
+          {/* Guided 4-Step Direction Compass (Always Visible First) */}
+          <CareerJourneyStepper
+            profile={profile}
+            activeCoursesCount={activeCourses.length}
+            completedCoursesCount={completedCoursesCount}
+            completedLessonsCount={completedLessonsCount}
+            nextLessonPath={nextLessonPath}
+          />
+
           {/* Primary Focal Anchor */}
           {isNewUser ? (
             <NewUserOnboardingCard
@@ -247,13 +289,7 @@ export function BelajarView({
             />
           )}
 
-          {/* Compact 4-Step Career Journey Rail */}
-          <CareerJourneyStepper
-            profile={profile}
-            hasActiveOrCompletedCourse={activeCourses.length > 0 || completedCoursesCount > 0}
-          />
-
-          {/* Clean 2-Item Practice & Arena Strip (No Uppercase Shouting) */}
+          {/* Clean 2-Item Practice & Arena Strip */}
           <div className="bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 rounded-xl overflow-hidden grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/80 dark:divide-zinc-800/80">
             <button
               type="button"
@@ -263,15 +299,15 @@ export function BelajarView({
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                   <Terminal className="w-3.5 h-3.5" />
-                  Lab Praktik
+                  Praktik langsung
                 </span>
                 <ArrowUpRight className="w-4 h-4 text-zinc-300 dark:text-zinc-700 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
               </div>
               <h3 className="font-display text-[15px] font-semibold text-zinc-950 dark:text-white">
-                Interactive Coding &amp; Case Lab
+                Lab Praktik Kode &amp; Studi Kasus
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Uji kode JavaScript, SQL, dan studi kasus BUMN dengan audit rubrik terstruktur.
+                Uji pemahaman lewat tantangan JavaScript, SQL, dan studi kasus BUMN dengan evaluasi rubrik otomatis.
               </p>
             </button>
 
@@ -283,20 +319,20 @@ export function BelajarView({
               <div className="flex items-center justify-between">
                 <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                   <Trophy className="w-3.5 h-3.5" />
-                  Arena &amp; Liga
+                  Uji kecepatan
                 </span>
                 <ArrowUpRight className="w-4 h-4 text-zinc-300 dark:text-zinc-700 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors" />
               </div>
               <h3 className="font-display text-[15px] font-semibold text-zinc-950 dark:text-white">
-                Battle Quiz, Tryout &amp; Liga Mingguan
+                Arena Battle, Tryout &amp; Liga Mingguan
               </h3>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Latihan kecepatan, tryout berbatas waktu, dan pemeringkatan divisi mingguan.
+                Ikuti tryout berbatas waktu, duel kuis langsung, dan naikkan divisi mingguan Anda.
               </p>
             </button>
           </div>
 
-          {/* Progressive Disclosure: AI Study Roadmap (On-Demand to keep Dashboard focused) */}
+          {/* Progressive Disclosure: AI Study Roadmap */}
           <div className="bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 rounded-xl overflow-hidden">
             <button
               type="button"
@@ -310,7 +346,7 @@ export function BelajarView({
                     Rencana Belajar Mingguan AI
                   </p>
                   <p className="text-xs text-zinc-500 dark:text-zinc-400 truncate">
-                    Susun jadwal target peran {targetRole} sesuai waktu luang Anda
+                    Susun jadwal target {targetRole} sesuai waktu luang Anda
                   </p>
                 </div>
               </div>
@@ -341,7 +377,7 @@ export function BelajarView({
             </AnimatePresence>
           </div>
 
-          {/* Curated Recommended Courses */}
+          {/* Curated Recommended Courses with Dynamic Real Categories */}
           <RecommendedCoursesSection
             categories={categories}
             selectedCategory={selectedCategory}
@@ -362,28 +398,15 @@ export function BelajarView({
             handleClaimQuest={handleClaimQuest}
             handleGetFlashChallenge={handleGetFlashChallenge}
             onNavigateToSertifikasi={onNavigateToSertifikasi}
-            onNavigateToSimulasi={() => navigate("/karier/simulasi")}
-            onNavigateToKarier={() => navigate("/karier")}
-            onNavigateToKomunitas={() => navigate("/komunitas")}
+            onNavigateToSimulasi={() => navigate("/belajar/latihan")}
+            onNavigateToKarier={() => navigate("/jelajahi")}
+            onNavigateToKomunitas={() => navigate("/faq")}
             weeklyTarget={weeklyTarget}
             savingWeeklyGoal={savingWeeklyGoal}
             onSetWeeklyTarget={handleSetWeeklyTarget}
           />
         </div>
       </div>
-
-      {/* Auto CV Modal */}
-      <AnimatePresence>
-        {showAutoCvModal && (
-          <Suspense fallback={null}>
-            <AutoCvModal
-              profile={profile}
-              onClose={() => setShowAutoCvModal(false)}
-              showToast={showToast}
-            />
-          </Suspense>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

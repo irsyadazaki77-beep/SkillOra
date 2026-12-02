@@ -17,6 +17,7 @@ import {
 import { aiApi, getAuthTokenForWs, interviewApi, jobApi } from "../api/apiClient";
 import { InterviewSessionRecord, InterviewTranscriptTurn, JobVacancy, Profile } from "../types";
 import { playSound } from "../utils/sound";
+import { SectionSubNav, CAREER_SUB_NAV } from "./ui/SectionSubNav";
 
 interface VoiceInterviewViewProps {
   profile: Profile;
@@ -41,17 +42,37 @@ function floatTo16BitBase64(float32: Float32Array): string {
 }
 
 function base64Pcm16ToFloat32(base64: string): Float32Array {
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) {
-    bytes[i] = binary.charCodeAt(i);
+  try {
+    const binary = atob(base64);
+    const evenLen = binary.length - (binary.length % 2);
+    if (evenLen <= 0) return new Float32Array(0);
+    const bytes = new Uint8Array(evenLen);
+    for (let i = 0; i < evenLen; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    const int16 = new Int16Array(bytes.buffer);
+    const float32 = new Float32Array(int16.length);
+    for (let i = 0; i < int16.length; i++) {
+      float32[i] = int16[i] / 0x8000;
+    }
+    return float32;
+  } catch {
+    return new Float32Array(0);
   }
-  const int16 = new Int16Array(bytes.buffer);
-  const float32 = new Float32Array(int16.length);
-  for (let i = 0; i < int16.length; i++) {
-    float32[i] = int16[i] / 0x8000;
+}
+
+function createSafeAudioContext(sampleRate: number): AudioContext | null {
+  const Ctor = window.AudioContext || (window as any).webkitAudioContext;
+  if (!Ctor) return null;
+  try {
+    return new Ctor({ sampleRate });
+  } catch {
+    try {
+      return new Ctor();
+    } catch {
+      return null;
+    }
   }
-  return float32;
 }
 
 export function VoiceInterviewView({
@@ -93,18 +114,19 @@ export function VoiceInterviewView({
   const nextPlayTimeRef = useRef(0);
   const activeSourcesRef = useRef<AudioBufferSourceNode[]>([]);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
+  const isMountedRef = useRef(true);
 
   const loadHistoryAndJobs = async () => {
     try {
       const h = await interviewApi.getHistory();
-      setHistory(Array.isArray(h) ? h : []);
+      if (isMountedRef.current) setHistory(Array.isArray(h) ? h : []);
     } catch {
       // ignore
     }
     if (!propJobs || propJobs.length === 0) {
       try {
         const j = await jobApi.getJobs();
-        setJobsList(Array.isArray(j) ? j : []);
+        if (isMountedRef.current) setJobsList(Array.isArray(j) ? j : []);
       } catch {
         // ignore
       }
@@ -112,8 +134,10 @@ export function VoiceInterviewView({
   };
 
   useEffect(() => {
+    isMountedRef.current = true;
     loadHistoryAndJobs();
     return () => {
+      isMountedRef.current = false;
       cleanupAudioAndWs();
     };
   }, []);
@@ -145,30 +169,41 @@ export function VoiceInterviewView({
 
   const playPcm24Chunk = (base64: string) => {
     const ctx = outputCtxRef.current;
-    if (!ctx) return;
+    if (!ctx || ctx.state === "closed") return;
     if (ctx.state === "suspended") {
       ctx.resume().catch(() => {});
     }
     const samples = base64Pcm16ToFloat32(base64);
-    const buffer = ctx.createBuffer(1, samples.length, 24000);
-    buffer.getChannelData(0).set(samples);
+    if (samples.length === 0) return;
 
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-    source.connect(ctx.destination);
+    try {
+      const buffer = ctx.createBuffer(1, samples.length, 24000);
+      buffer.getChannelData(0).set(samples);
 
-    const startTime = Math.max(ctx.currentTime, nextPlayTimeRef.current);
-    source.start(startTime);
-    nextPlayTimeRef.current = startTime + buffer.duration;
-    setIsAiSpeaking(true);
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+      source.connect(ctx.destination);
 
-    activeSourcesRef.current.push(source);
-    source.onended = () => {
-      activeSourcesRef.current = activeSourcesRef.current.filter((s) => s !== source);
-      if (activeSourcesRef.current.length === 0) {
-        setIsAiSpeaking(false);
-      }
-    };
+      const startTime = Math.max(ctx.currentTime, nextPlayTimeRef.current);
+      source.start(startTime);
+      nextPlayTimeRef.current = startTime + buffer.duration;
+      if (isMountedRef.current) setIsAiSpeaking(true);
+
+      activeSourcesRef.current.push(source);
+      source.onended = () => {
+        try {
+          source.disconnect();
+        } catch {
+          // ignore
+        }
+        activeSourcesRef.current = activeSourcesRef.current.filter((s) => s !== source);
+        if (activeSourcesRef.current.length === 0 && isMountedRef.current) {
+          setIsAiSpeaking(false);
+        }
+      };
+    } catch {
+      // ignore audio decode glitches without crashing UI
+    }
   };
 
   const cleanupAudioAndWs = () => {
@@ -240,19 +275,23 @@ export function VoiceInterviewView({
       if (mode === "voice") {
         setWsStatus("connecting");
         const token = await getAuthTokenForWs();
+        if (!isMountedRef.current) return;
         const wsProtocol = window.location.protocol === "https:" ? "wss:" : "ws:";
         const wsUrl = `${wsProtocol}//${window.location.host}/ws/interview?sessionId=${encodeURIComponent(
           started.sessionId
         )}&token=${encodeURIComponent(token)}`;
 
-        const outputCtx = new AudioContext({ sampleRate: 24000 });
+        const outputCtx = createSafeAudioContext(24000);
         outputCtxRef.current = outputCtx;
-        nextPlayTimeRef.current = outputCtx.currentTime;
+        if (outputCtx) {
+          nextPlayTimeRef.current = outputCtx.currentTime;
+        }
 
         const ws = new WebSocket(wsUrl);
         wsRef.current = ws;
 
         ws.onmessage = (event) => {
+          if (!isMountedRef.current) return;
           try {
             const msg = JSON.parse(event.data);
             if (msg.type === "live:ready") {
@@ -278,14 +317,24 @@ export function VoiceInterviewView({
         };
 
         ws.onerror = () => {
-          showToast?.("WebSocket suara gagal terhubung. Anda tetap bisa memakai kolom teks.", "info");
+          if (isMountedRef.current) {
+            showToast?.("WebSocket suara gagal terhubung. Anda tetap bisa memakai kolom teks.", "info");
+          }
         };
 
         // Start 16kHz Microphone Capture
         try {
+          if (!navigator.mediaDevices?.getUserMedia) {
+            throw new Error("MediaDevices tidak didukung");
+          }
           const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+          if (!isMountedRef.current) {
+            stream.getTracks().forEach((t) => t.stop());
+            return;
+          }
           mediaStreamRef.current = stream;
-          const inputCtx = new AudioContext({ sampleRate: 16000 });
+          const inputCtx = createSafeAudioContext(16000);
+          if (!inputCtx) throw new Error("AudioContext tidak tersedia");
           inputCtxRef.current = inputCtx;
           const source = inputCtx.createMediaStreamSource(stream);
           const processor = inputCtx.createScriptProcessor(4096, 1, 1);
@@ -305,8 +354,10 @@ export function VoiceInterviewView({
           };
         } catch {
           isMicActiveRef.current = false;
-          setIsMicMuted(true);
-          showToast?.("Izin mikrofon tidak tersedia. Gunakan input teks di bawah untuk menjawab.", "info");
+          if (isMountedRef.current) {
+            setIsMicMuted(true);
+            showToast?.("Izin mikrofon tidak tersedia. Gunakan input teks di bawah untuk menjawab.", "info");
+          }
         }
       } else {
         setWsStatus("ready");
@@ -382,30 +433,31 @@ export function VoiceInterviewView({
   };
 
   return (
-    <div className="space-y-6 py-2">
-      {/* Header */}
-      <div className="bg-slate-900 text-white rounded-3xl p-6 sm:p-8 border border-slate-800 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-6">
-        <div className="space-y-2 max-w-2xl">
-          <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400">
-            <Radio className="w-4 h-4" />
-            <span>Mock Interview Suara Real-Time · Gemini Live 3.8</span>
-          </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight">
-            Studio Simulasi Wawancara HRD & Teknis
+    <div className="space-y-6 pb-16 lg:pb-8">
+      <SectionSubNav items={CAREER_SUB_NAV} ariaLabel="Navigasi Persiapan Karier" />
+
+      {/* Editorial Header */}
+      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-5 border-b border-zinc-200/90 dark:border-zinc-800/90">
+        <div className="space-y-1.5 max-w-2xl">
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            Latihan wawancara · Suara &amp; teks
+          </p>
+          <h1 className="font-display text-2xl sm:text-[28px] font-bold tracking-tight text-zinc-950 dark:text-zinc-50">
+            Studio Simulasi Wawancara HRD &amp; Teknis
           </h1>
-          <p className="text-sm text-slate-300 leading-relaxed">
-            Berlatih tanya jawab langsung via mikrofon atau teks bersama pewawancara AI Ibu Riska, lengkap dengan transkrip otomatis dan penilaian rubrik komunikasi, STAR, serta teknis.
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            Berlatih tanya jawab langsung via mikrofon atau teks bersama pewawancara AI, lengkap dengan transkrip otomatis dan penilaian komunikasi, STAR, serta teknis.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-slate-800/80 p-1.5 rounded-xl border border-slate-700 self-start md:self-center shrink-0">
+        <div className="inline-flex items-center p-1 bg-zinc-100/90 dark:bg-zinc-900 rounded-lg border border-zinc-200/80 dark:border-zinc-800 self-start md:self-auto shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("studio")}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap ${
               activeTab === "studio"
-                ? "bg-amber-500 text-slate-950"
-                : "text-slate-300 hover:text-white"
+                ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-2xs"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
             }`}
           >
             <Mic className="w-3.5 h-3.5" /> Studio Wawancara
@@ -416,16 +468,16 @@ export function VoiceInterviewView({
               setActiveTab("history");
               loadHistoryAndJobs();
             }}
-            className={`px-4 py-2 rounded-lg text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5 ${
+            className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors cursor-pointer flex items-center gap-1.5 whitespace-nowrap tabular-nums ${
               activeTab === "history"
-                ? "bg-amber-500 text-slate-950"
-                : "text-slate-300 hover:text-white"
+                ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-2xs"
+                : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
             }`}
           >
             <History className="w-3.5 h-3.5" /> Riwayat ({history.length})
           </button>
         </div>
-      </div>
+      </header>
 
       {activeTab === "history" ? (
         <div className="bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-6 space-y-4">
@@ -668,7 +720,7 @@ export function VoiceInterviewView({
               <div>
                 <span className="text-xs font-bold uppercase tracking-wider text-emerald-400">
                   {wsStatus === "connecting"
-                    ? "Menghubungkan Gemini Live..."
+                    ? "Menghubungkan sesi suara..."
                     : wsStatus === "ready"
                     ? "Sesi Aktif"
                     : "Sesi Tertutup"}

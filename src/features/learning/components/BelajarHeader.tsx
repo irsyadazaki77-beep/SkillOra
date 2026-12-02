@@ -1,12 +1,12 @@
 import React from "react";
-import { FileText, Calculator } from "lucide-react";
+import { Compass, Calculator } from "lucide-react";
 import { Profile } from "../../../types";
 import { Button } from "../../../components/ui/Button";
 
 interface BelajarHeaderProps {
   profile: Profile;
   activeCourseTitle?: string;
-  setShowAutoCvModal: (val: boolean) => void;
+  onNavigateToJelajahi: () => void;
   showCalculator: boolean;
   setShowCalculator: (val: boolean | ((prev: boolean) => boolean)) => void;
 }
@@ -14,7 +14,7 @@ interface BelajarHeaderProps {
 export function BelajarHeader({
   profile,
   activeCourseTitle,
-  setShowAutoCvModal,
+  onNavigateToJelajahi,
   showCalculator,
   setShowCalculator,
 }: BelajarHeaderProps) {
@@ -38,7 +38,7 @@ export function BelajarHeader({
               </span>
             </>
           ) : (
-            "Pilih jalur pelatihan untuk mulai membangun portofolio keahlian Anda."
+            "Ikuti 4 langkah terarah di bawah ini untuk belajar, membangun portofolio, dan siap melamar kerja."
           )}
         </p>
       </div>
@@ -47,19 +47,19 @@ export function BelajarHeader({
         <Button
           variant="outline"
           size="sm"
-          onClick={() => setShowAutoCvModal(true)}
-          leftIcon={<FileText className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />}
+          onClick={onNavigateToJelajahi}
+          leftIcon={<Compass className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
         >
-          Auto-CV ATS
+          Peta Fitur
         </Button>
 
         <Button
           variant={showCalculator ? "subtle" : "ghost"}
           size="sm"
           onClick={() => setShowCalculator((prev) => !prev)}
-          leftIcon={<Calculator className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />}
+          leftIcon={<Calculator className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />}
         >
-          {showCalculator ? "Tutup Kalkulator" : "Kalkulator Karier"}
+          {showCalculator ? "Tutup Kalkulator" : "Cek Kesiapan"}
         </Button>
       </div>
     </header>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { apiClient, billingApi, userApi } from "../api/apiClient";
-import { Gem, Award, Sparkles, Shield, RefreshCw, ShoppingBag, Coins, Calculator, Calendar, CheckCircle, Gift, Zap, Swords, ArrowUpRight } from "lucide-react";
+import { Gem, Award, Shield, RefreshCw, ShoppingBag, Coins, Calculator, Calendar, CheckCircle, Gift, Zap, Swords, ArrowUpRight } from "lucide-react";
 import { Profile, WalletLedgerEntry } from "../types";
 import { ROUTES } from "../routes";
 import { motion, AnimatePresence } from "motion/react";
@@ -275,31 +275,33 @@ export function TokoView({
   };
 
   return (
-    <div id="view-toko" className="space-y-6">
-      
-      {/* Gamification Purpose Header Banner & Guide Toggle */}
-      <div className="bg-gradient-to-r from-blue-900 via-indigo-900 to-slate-900 rounded-3xl p-5 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-4 border border-white/10 shadow-lg relative overflow-hidden">
-        <div className="space-y-1 relative z-10">
-          <span className="text-xs font-black uppercase tracking-widest text-cyan-400 bg-cyan-950/80 px-2.5 py-1 rounded-md border border-cyan-800">
-            ⚡ Panduan Gamifikasi & Ekonomi Platform
-          </span>
-          <h2 className="text-xl md:text-2xl font-black text-white">Fungsi Nyata XP & Gems</h2>
-          <p className="text-xs text-slate-300 max-w-xl leading-relaxed">
-            Pahami bagaimana <strong>XP (Experience Points)</strong> menentukan Level & Peringkat Mingguan Anda, serta bagaimana <strong>Gems 💎</strong> dapat dibelanjakan untuk Streak Freeze, 2x XP Booster, & Nyawa Kuis.
+    <div id="view-toko" className="w-full space-y-6 py-2">
+      {/* Editorial Header */}
+      <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
+        <div className="space-y-1 max-w-2xl">
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            Profil &amp; Hadiah · Ekonomi XP &amp; Gems
+          </p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
+            Toko Hadiah &amp; Penguat Belajar
+          </h1>
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            Kumpulkan Gems dari belajar rutin dan kuis, lalu tukarkan untuk Streak Freeze, 2x XP Booster, isi ulang nyawa kuis, atau kredit sertifikat.
           </p>
         </div>
 
         <button
+          type="button"
           onClick={() => {
             playSound("click");
             setShowGamificationGuide(true);
           }}
-          className="bg-white text-slate-900 hover:bg-slate-100 font-extrabold text-xs px-5 py-3 rounded-2xl shadow-md transition-all active:scale-95 cursor-pointer shrink-0 flex items-center gap-2"
+          className="px-4 py-2.5 rounded-lg bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-700 text-zinc-900 dark:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-800 font-semibold text-xs transition-colors cursor-pointer shrink-0 flex items-center gap-2 self-start md:self-auto"
         >
-          <Sparkles className="w-4 h-4 text-cyan-600" />
-          <span>Lihat Panduan Ekonomi XP & Gems</span>
+          <Coins className="w-4 h-4 text-emerald-600 dark:text-emerald-400" />
+          <span>Lihat Panduan Ekonomi XP &amp; Gems</span>
         </button>
-      </div>
+      </header>
 
       {/* Emergency Streak Repair Banner if Streak Was Broken */}
       {profile.canRepairStreak && (

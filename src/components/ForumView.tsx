@@ -6,6 +6,7 @@ import { EmptyState } from "./EmptyState";
 import { playSound } from "../utils/sound";
 
 import { forumApi } from "../api/apiClient";
+import { SectionSubNav, COMMUNITY_SUB_NAV } from "./ui/SectionSubNav";
 
 export interface ForumReplyItem {
   id: string;
@@ -276,17 +277,18 @@ export function ForumView({ profile, posts, handleCreatePost, handleUpvote, onPo
 
   return (
     <div className="w-full space-y-6 font-sans py-2">
+      <SectionSubNav items={COMMUNITY_SUB_NAV} ariaLabel="Navigasi Komunitas" />
+
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-4">
         <div className="space-y-1 max-w-2xl">
-          <p className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-            <MessageSquare className="w-3.5 h-3.5" />
-            Komunitas Belajar &amp; Diskusi
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            Komunitas · Tanya Jawab &amp; Diskusi
           </p>
           <h1 className="text-2xl md:text-3xl font-display font-bold tracking-tight text-zinc-950 dark:text-white">
             Forum Komunitas &amp; Diskusi
           </h1>
-          <p className="text-zinc-500 dark:text-zinc-400 text-sm font-medium">
+          <p className="text-zinc-500 dark:text-zinc-400 text-sm">
             Diskusikan materi, tanya jawab bug, atau berbagi info loker terbaru dengan balasan bertingkat dan sistem moderasi transparan.
           </p>
         </div>

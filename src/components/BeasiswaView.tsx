@@ -9,12 +9,12 @@ import {
   Bookmark,
   ExternalLink,
   X,
-  Sparkles,
   Check,
   MapPin,
 } from "lucide-react";
 import { communityApi } from "../api/apiClient";
 import { ScholarshipItem } from "../types";
+import { SectionSubNav, CAREER_SUB_NAV } from "./ui/SectionSubNav";
 
 export function BeasiswaView() {
   const [scholarships, setScholarships] = useState<ScholarshipItem[]>([]);
@@ -78,11 +78,12 @@ export function BeasiswaView() {
 
   return (
     <div className="w-full space-y-6 py-2">
-      {/* Hero Header */}
+      <SectionSubNav items={CAREER_SUB_NAV} ariaLabel="Navigasi Persiapan Karier" />
+
+      {/* Header */}
       <header className="space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-4">
-        <p className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5" />
-          Direktori Beasiswa &amp; Pendanaan Pendidikan
+        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          Persiapan Karier · Direktori Beasiswa &amp; Pendanaan
         </p>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
           Pusat Beasiswa Mahasiswa &amp; Fresh Graduate

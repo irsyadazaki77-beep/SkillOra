@@ -1,4 +1,4 @@
-import React, { useState, useEffect, memo } from "react";
+import React, { useState, useEffect, useMemo, useCallback, memo, lazy, Suspense } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
   Flame,
@@ -24,7 +24,10 @@ import { Course, JobVacancy, Profile } from "../types";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { SkilloraLogo } from "./SkilloraLogo";
 import { ROUTES } from "../routes";
-import { CommandPalette } from "./CommandPalette";
+
+const CommandPalette = lazy(() =>
+  import("./CommandPalette").then((m) => ({ default: m.CommandPalette || m.default }))
+);
 
 interface TopNavbarProps {
   profile: Profile;
@@ -51,92 +54,110 @@ function getInitials(name?: string): string {
   return `${parts[0][0]}${parts[parts.length - 1][0]}`.toUpperCase();
 }
 
-function getBreadcrumb(pathname: string): { section: string; page: string } {
+function getBreadcrumb(pathname: string): { section: string; sectionPath: string; page: string } {
   if (pathname === "/" || pathname === "/belajar") {
-    return { section: "Ruang Belajar", page: "Beranda" };
+    return { section: "Skillora", sectionPath: ROUTES.learning.root, page: "Beranda" };
+  }
+  if (pathname === "/jelajahi") {
+    return { section: "Skillora", sectionPath: ROUTES.learning.root, page: "Peta Fitur" };
   }
   if (pathname.startsWith("/lab")) {
     return {
-      section: "Lab Praktik",
-      page: pathname === "/lab" ? "Katalog Tantangan" : "Workspace Lab",
+      section: "Belajar & Praktik",
+      sectionPath: ROUTES.lab.root,
+      page: pathname === "/lab" ? "Lab Praktik" : "Workspace Lab",
     };
   }
   if (pathname.startsWith("/arena")) {
-    return { section: "Arena & Liga", page: "Battle, Tryout & Klasemen" };
+    return { section: "Belajar & Praktik", sectionPath: ROUTES.arena.root, page: "Arena & Liga" };
   }
   if (pathname.startsWith("/belajar/lms")) {
-    return { section: "Belajar", page: "Ruang LMS Fokus" };
+    return { section: "Belajar & Praktik", sectionPath: ROUTES.learning.catalog, page: "Ruang LMS Fokus" };
   }
   if (pathname.startsWith("/belajar/katalog")) {
-    return { section: "Belajar", page: "Katalog Kursus" };
+    return { section: "Belajar & Praktik", sectionPath: ROUTES.learning.root, page: "Katalog Kursus" };
   }
   if (pathname.startsWith("/belajar/kursus")) {
     return {
-      section: "Belajar",
-      page: pathname.includes("/materi/") ? "Ruang Materi" : "Detail Kursus",
+      section: "Katalog Kursus",
+      sectionPath: ROUTES.learning.catalog,
+      page: pathname.includes("/materi/")
+        ? "Ruang Materi"
+        : pathname.includes("/latihan/")
+        ? "Latihan Modul"
+        : "Detail Kursus",
     };
   }
   if (pathname.startsWith("/belajar/latihan")) {
-    return { section: "Belajar", page: "Latihan & Bank Soal" };
+    return { section: "Belajar & Praktik", sectionPath: ROUTES.learning.catalog, page: "Latihan & Bank Soal" };
   }
   if (pathname.startsWith("/belajar/proyek")) {
-    return { section: "Belajar", page: "Proyek & Sertifikat" };
+    return { section: "Belajar & Praktik", sectionPath: ROUTES.learning.catalog, page: "Proyek & Sertifikat" };
   }
   if (pathname === "/karier/cv-ats") {
-    return { section: "Karier", page: "CV ATS Builder" };
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "CV ATS Builder" };
   }
   if (pathname === "/karier/asesmen-adaptif") {
-    return { section: "Karier", page: "Asesmen Adaptif" };
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Asesmen Adaptif" };
   }
   if (pathname === "/karier/mock-interview") {
-    return { section: "Karier", page: "Simulasi Wawancara" };
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Wawancara Suara AI" };
   }
   if (pathname === "/karier/simulasi") {
-    return { section: "Karier", page: "Simulasi BUMN & STAR" };
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Simulasi TKD & STAR" };
   }
   if (pathname === "/karier/beasiswa") {
-    return { section: "Karier", page: "Pusat Beasiswa" };
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Pusat Beasiswa" };
   }
   if (pathname === "/karier/mentoring") {
-    return { section: "Karier", page: "Mentoring 1-on-1" };
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Mentoring 1-on-1" };
+  }
+  if (pathname === "/karier/portofolio") {
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Portofolio Publik" };
+  }
+  if (pathname === "/karier/kampus") {
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Campus Hub" };
   }
   if (pathname.startsWith("/karier")) {
-    return { section: "Karier", page: "Bursa & Portofolio" };
+    return { section: "Persiapan Karier", sectionPath: ROUTES.career.jobs, page: "Bursa Kerja & Talent Match" };
   }
   if (pathname.startsWith("/komunitas/kolaborasi")) {
-    return { section: "Komunitas", page: "Kolaborasi Tim" };
+    return { section: "Komunitas", sectionPath: ROUTES.community.forum, page: "Kolaborasi Tim" };
   }
   if (pathname.startsWith("/komunitas/event")) {
-    return { section: "Komunitas", page: "Event & Webinar" };
+    return { section: "Komunitas", sectionPath: ROUTES.community.forum, page: "Event & Webinar" };
   }
   if (pathname.startsWith("/komunitas")) {
-    return { section: "Komunitas", page: "Forum Diskusi" };
+    return { section: "Komunitas", sectionPath: ROUTES.community.forum, page: "Forum Diskusi" };
   }
   if (pathname === "/profil/analitik") {
-    return { section: "Akun", page: "Analitik Belajar" };
+    return { section: "Akun Saya", sectionPath: ROUTES.profile.root, page: "Analitik Belajar" };
   }
   if (pathname === "/profil/toko") {
-    return { section: "Akun", page: "Toko Gems" };
+    return { section: "Akun Saya", sectionPath: ROUTES.profile.root, page: "Toko Gems" };
   }
   if (pathname.startsWith("/profil")) {
-    return { section: "Akun", page: "Profil & Pengaturan" };
+    return { section: "Akun Saya", sectionPath: ROUTES.profile.root, page: "Profil & Pengaturan" };
   }
   if (pathname === "/pusat-upgrade") {
-    return { section: "Program Mitra", page: "Beasiswa & HRD" };
+    return { section: "Program Mitra", sectionPath: ROUTES.learning.root, page: "Beasiswa & HRD" };
+  }
+  if (pathname === "/faq") {
+    return { section: "Bantuan", sectionPath: "/jelajahi", page: "Panduan & FAQ" };
   }
   if (pathname === "/portal-mentor") {
-    return { section: "Portal Mitra", page: "Mentor & Review" };
+    return { section: "Portal Mitra", sectionPath: ROUTES.mentor.root, page: "Mentor & Review" };
   }
   if (pathname === "/portal-hrd") {
-    return { section: "Portal Mitra", page: "HRD & Rekrutmen" };
+    return { section: "Portal Mitra", sectionPath: ROUTES.recruiter.root, page: "HRD & Rekrutmen" };
   }
   if (pathname === "/kelola-lms") {
-    return { section: "Portal Mitra", page: "Kelola Kurikulum" };
+    return { section: "Portal Mitra", sectionPath: ROUTES.lms, page: "Kelola Kurikulum" };
   }
   if (pathname === "/brand") {
-    return { section: "Brand", page: "Identitas & Media Kit" };
+    return { section: "Skillora", sectionPath: ROUTES.learning.root, page: "Identitas Brand" };
   }
-  return { section: "Skillora", page: "Workspace" };
+  return { section: "Skillora", sectionPath: ROUTES.learning.root, page: "Ruang Kerja" };
 }
 
 export const TopNavbar = memo(function TopNavbar({
@@ -173,21 +194,25 @@ export const TopNavbar = memo(function TopNavbar({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [showNotifications, showProfileDropdown, setShowNotifications, setShowProfileDropdown]);
 
-  const normalizedNotifs = (Array.isArray(notifications) ? notifications : []).map(
-    (n: any, idx: number) => ({
-      id: String(n.id || `notif_${idx}`),
-      title:
-        n.title ||
-        (n.type === "job"
-          ? "Pembaruan Karier"
-          : n.type === "reward"
-          ? "Pencapaian"
-          : "Aktivitas Belajar"),
-      message: n.message || n.text || "",
-      category: n.type === "job" ? "Lowongan" : n.type === "reward" ? "Pencapaian" : "Belajar",
-      link: n.link || (n.type === "job" ? ROUTES.career.jobs : undefined),
-      timeLabel: n.time || "",
-    })
+  const handleClosePalette = useCallback(() => setPaletteOpen(false), []);
+
+  const normalizedNotifs = useMemo(
+    () =>
+      (Array.isArray(notifications) ? notifications : []).map((n: any, idx: number) => ({
+        id: String(n.id || `notif_${idx}`),
+        title:
+          n.title ||
+          (n.type === "job"
+            ? "Pembaruan Karier"
+            : n.type === "reward"
+            ? "Pencapaian"
+            : "Aktivitas Belajar"),
+        message: n.message || n.text || "",
+        category: n.type === "job" ? "Lowongan" : n.type === "reward" ? "Pencapaian" : "Belajar",
+        link: n.link || (n.type === "job" ? ROUTES.career.jobs : undefined),
+        timeLabel: n.time || "",
+      })),
+    [notifications]
   );
 
   const uniqueNotifications = Array.from(
@@ -201,7 +226,7 @@ export const TopNavbar = memo(function TopNavbar({
     <>
       <header className="sticky top-0 pt-safe bg-white/90 dark:bg-[#0c0c0e]/90 backdrop-blur-md border-b border-zinc-200/80 dark:border-zinc-800/80 z-40">
         <div className="h-14 px-4 sm:px-6 flex items-center justify-between gap-4">
-          {/* ZONE 1: Mobile Wordmark / Desktop Breadcrumb */}
+          {/* ZONE 1: Mobile Wordmark / Desktop Clickable Breadcrumb */}
           <div className="flex items-center gap-2 min-w-0">
             <div className="flex lg:hidden items-center">
               <Link to={ROUTES.learning.root} aria-label="Skillora Beranda">
@@ -210,9 +235,12 @@ export const TopNavbar = memo(function TopNavbar({
             </div>
 
             <nav aria-label="Breadcrumb" className="hidden lg:flex items-center gap-1.5 text-[13px] min-w-0">
-              <span className="text-zinc-500 dark:text-zinc-400 font-medium truncate">
+              <Link
+                to={breadcrumb.sectionPath}
+                className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 font-medium truncate transition-colors"
+              >
                 {breadcrumb.section}
-              </span>
+              </Link>
               <ChevronRight className="w-3.5 h-3.5 text-zinc-300 dark:text-zinc-700 shrink-0" />
               <span className="text-zinc-950 dark:text-zinc-100 font-semibold truncate">
                 {breadcrumb.page}
@@ -536,16 +564,20 @@ export const TopNavbar = memo(function TopNavbar({
         </div>
       </header>
 
-      <CommandPalette
-        open={paletteOpen}
-        onClose={() => setPaletteOpen(false)}
-        profile={profile}
-        courses={courses}
-        jobs={jobs}
-        darkMode={darkMode}
-        setDarkMode={setDarkMode}
-        onOpenCopilot={onOpenMentorChat}
-      />
+      {paletteOpen && (
+        <Suspense fallback={null}>
+          <CommandPalette
+            open={paletteOpen}
+            onClose={handleClosePalette}
+            profile={profile}
+            courses={courses}
+            jobs={jobs}
+            darkMode={darkMode}
+            setDarkMode={setDarkMode}
+            onOpenCopilot={onOpenMentorChat}
+          />
+        </Suspense>
+      )}
     </>
   );
 });

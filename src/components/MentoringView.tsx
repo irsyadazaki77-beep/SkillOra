@@ -1,7 +1,6 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "motion/react";
 import {
-  Sparkles,
   Calendar,
   Users,
   Search,
@@ -18,6 +17,7 @@ import { mentoringApi } from "../api/apiClient";
 import { MentoringBooking, MentoringSlot, Profile } from "../types";
 import { playSound } from "../utils/sound";
 import { toSafeExternalUrl } from "../utils/urlUtils";
+import { SectionSubNav, CAREER_SUB_NAV } from "./ui/SectionSubNav";
 
 interface MentoringViewProps {
   onProfileUpdate?: (profile: Profile) => void;
@@ -93,12 +93,13 @@ export function MentoringView({ onProfileUpdate, showToast }: MentoringViewProps
 
   return (
     <div className="w-full space-y-6 py-2">
+      <SectionSubNav items={CAREER_SUB_NAV} ariaLabel="Navigasi Persiapan Karier" />
+
       {/* Header */}
       <header className="flex flex-col md:flex-row md:items-end justify-between gap-3 border-b border-zinc-200 dark:border-zinc-800 pb-4">
         <div className="space-y-1 max-w-3xl">
-          <p className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-            <Sparkles className="w-3.5 h-3.5" />
-            Mentoring 1-on-1 Terverifikasi Industri · 100% Gratis
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            Persiapan Karier · Mentoring 1-on-1 Gratis
           </p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
             Bimbingan Karir &amp; Review Kode Langsung

@@ -74,7 +74,7 @@ export function RecommendedCoursesSection({
           <p className="text-xs text-zinc-500 dark:text-zinc-400">
             Belum ada kursus yang cocok pada kategori ini.
           </p>
-          <Button variant="outline" size="sm" onClick={() => setSelectedCategory("semua")}>
+          <Button variant="outline" size="sm" onClick={() => setSelectedCategory("Semua")}>
             Tampilkan semua kategori
           </Button>
         </div>

@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: Apache-2.0
  */
 
-import { useState, useEffect, lazy, Suspense } from "react";
+import { useState, useEffect, useCallback, useRef, lazy, Suspense } from "react";
 import { ToastNotification } from "./components/ToastNotification";
 import { Sidebar } from "./components/Sidebar";
 import { PageSkeleton } from "./components/PageSkeleton";
@@ -13,7 +13,6 @@ import { TopNavbar } from "./components/TopNavbar";
 import { NetworkStatusBanner } from "./components/NetworkStatusBanner";
 import { GuestModeBanner } from "./components/GuestModeBanner";
 import { MobileBottomNav } from "./components/MobileBottomNav";
-import { motion, AnimatePresence } from "motion/react";
 import { safeStorage } from "./utils/storage";
 import { clearAuthQueryCache } from "./lib/queryClient";
 import { Routes, Route, Navigate, useLocation, useNavigate } from "react-router-dom";
@@ -153,9 +152,14 @@ export default function App() {
     }
   }, [darkMode]);
 
-  // Page title synchronization & scroll to top on navigation
+  // Page title synchronization & instant scroll reset on actual scroll container
   useEffect(() => {
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    const mainEl = document.getElementById("main-content");
+    if (mainEl) {
+      mainEl.scrollTo({ top: 0, behavior: "auto" });
+    } else {
+      window.scrollTo({ top: 0, behavior: "auto" });
+    }
 
     const pathMap: Record<string, string> = {
       "/": "Dashboard Belajar",
@@ -213,48 +217,58 @@ export default function App() {
   }, [location.pathname]);
 
 
+  // Elegant Notification Toast State & Helper (ref-based timer prevents double re-renders and unmount leaks)
+  const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
+  const toastTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    };
+  }, []);
+
+  const showToast = useCallback((message: string, type: "success" | "error" | "info" = "info") => {
+    if (toastTimeoutRef.current) clearTimeout(toastTimeoutRef.current);
+    setToast({ message, type });
+    toastTimeoutRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimeoutRef.current = null;
+    }, 4000);
+  }, []);
+
   // Logout handler
-  const handleLogout = async () => {
+  const handleLogout = useCallback(async () => {
     try {
       await apiClient.post("/auth/logout");
-    } catch (e) {
+    } catch {
       // fail silently
     }
     try {
       await signOut(auth);
-    } catch (e) {
+    } catch {
       // fail silently
     }
     safeStorage.clearAuthSession();
     clearAuthQueryCache();
     setIsLoggedIn(false);
     setProfile(null);
-    navigate("/belajar"); // Reset active tab to default
+    navigate("/belajar");
     showToast("Berhasil keluar dari sesi akun.", "info");
-  };
-
-  // Elegant Notification Toast State & Helper
-  const [toast, setToast] = useState<{ message: string; type: "success" | "error" | "info" } | null>(null);
-  const [toastTimeoutId, setToastTimeoutId] = useState<ReturnType<typeof setTimeout> | null>(null);
-
-  const showToast = (message: string, type: "success" | "error" | "info" = "info") => {
-    if (toastTimeoutId) clearTimeout(toastTimeoutId);
-    setToast({ message, type });
-    const id = setTimeout(() => {
-      setToast(null);
-    }, 4000);
-    setToastTimeoutId(id);
-  };
+  }, [navigate, setProfile, showToast]);
 
   const [mentorChatOpen, setMentorChatOpen] = useState(false);
   const [copilotContext, setCopilotContext] = useState<CopilotContextInfo | undefined>(undefined);
   const [activeCertificate, setActiveCertificate] = useState<Course | null>(null);
   const [showScrollTop, setShowScrollTop] = useState(false);
 
-  const openCopilotWithContext = (ctx?: CopilotContextInfo) => {
+  const openCopilotWithContext = useCallback((ctx?: CopilotContextInfo) => {
     setCopilotContext(ctx);
     setMentorChatOpen(true);
-  };
+  }, []);
+
+  const handleOpenGeneralCopilot = useCallback(() => {
+    openCopilotWithContext(undefined);
+  }, [openCopilotWithContext]);
 
   const {
     currentQuizCourse,
@@ -317,7 +331,9 @@ export default function App() {
     showToast,
   });
 
+  const showAppShell = isLoggedIn && authReady && !loading && Boolean(profile?.hasCompletedOnboarding);
   useEffect(() => {
+    if (!showAppShell) return;
     const mainEl = document.getElementById("main-content");
     if (!mainEl) return;
     const handleScroll = () => {
@@ -326,7 +342,7 @@ export default function App() {
     };
     mainEl.addEventListener("scroll", handleScroll, { passive: true });
     return () => mainEl.removeEventListener("scroll", handleScroll);
-  }, [location.pathname]);
+  }, [showAppShell]);
 
   const isPublicRoute =
     location.pathname.startsWith("/verify/") ||
@@ -418,22 +434,18 @@ export default function App() {
             handleClaimDaily={handleClaimDaily}
             onLogout={handleLogout}
             handleBuyFreeze={handleBuyFreeze}
-            onOpenMentorChat={() => openCopilotWithContext(undefined)}
+            onOpenMentorChat={handleOpenGeneralCopilot}
           />
         </div>
 
         <GuestModeBanner profile={profile} onSignInClick={handleLogout} />
 
         {/* EXPANDED FULL-WIDTH MAIN CONTENT AREA */}
-        <main id="main-content" className="flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#09090b] flex flex-col relative w-full scroll-smooth z-10 transition-colors duration-200" tabIndex={-1}>
+        <main id="main-content" className="flex-1 overflow-y-auto bg-[#fafafa] dark:bg-[#09090b] flex flex-col relative w-full z-10 transition-colors duration-200" tabIndex={-1}>
           <div className="max-w-[1400px] mx-auto w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 pb-24 lg:pb-8 flex-1">
-            {/* Elegant Sub-Tab Back Header for Mobile (excluded on primary nav tabs) */}
-            {!["/", "/belajar", "/lab", "/arena", "/jelajahi", "/karier", "/komunitas", "/belajar/katalog"].includes(location.pathname) && (
-              <motion.div 
-                initial={{ opacity: 0, y: -10 }}
-                animate={{ opacity: 1, y: 0 }}
-                className="lg:hidden flex items-center justify-between mb-5 pb-3 border-b border-zinc-200/70 dark:border-zinc-800/80"
-              >
+            {/* Sub-page Back Header for Mobile (excluded on primary nav tabs) */}
+            {!["/", "/belajar", "/lab", "/jelajahi", "/karier", "/belajar/katalog"].includes(location.pathname) && (
+              <div className="lg:hidden flex items-center justify-between mb-4 pb-3 border-b border-zinc-200/70 dark:border-zinc-800/80">
                 <button
                   type="button"
                   onClick={() => navigate(-1)}
@@ -441,46 +453,64 @@ export default function App() {
                 >
                   <span>←</span> Kembali
                 </button>
-                <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500 dark:text-zinc-400">
+                <span className="text-xs font-medium text-zinc-500 dark:text-zinc-400 truncate max-w-[60%]">
                   {location.pathname.startsWith("/belajar/kursus")
-                    ? "Detail Kursus"
+                    ? location.pathname.includes("/materi/")
+                      ? "Ruang Materi"
+                      : "Detail Kursus"
                     : location.pathname.startsWith("/belajar/lms")
-                      ? "Ruang LMS"
+                      ? "Ruang LMS Fokus"
                       : location.pathname.startsWith("/belajar/proyek")
                         ? "Proyek & Sertifikat"
                         : location.pathname.startsWith("/belajar/latihan")
-                          ? "Latihan & Kuis"
-                          : location.pathname.startsWith("/lab/")
-                            ? "Workspace Lab"
-                            : location.pathname === "/karier/cv-ats"
-                              ? "CV ATS Builder"
-                              : location.pathname === "/karier/mock-interview"
-                                ? "Mock Interview"
-                                : location.pathname === "/karier/asesmen-adaptif"
-                                  ? "Asesmen Adaptif"
-                                  : location.pathname === "/portal-mentor"
-                                    ? "Portal Mentor"
-                                    : location.pathname === "/portal-hrd"
-                                      ? "Portal HRD"
-                                      : location.pathname === "/kelola-lms"
-                                        ? "Kelola LMS"
-                                        : location.pathname === "/profil/toko"
-                                          ? "Toko Gems"
-                                          : location.pathname === "/profil/analitik"
-                                            ? "Analitik"
-                                            : location.pathname.split("/").pop()?.replace("-", " ")}
+                          ? "Latihan & Soal"
+                          : location.pathname.startsWith("/arena")
+                            ? "Arena & Liga"
+                            : location.pathname.startsWith("/lab/")
+                              ? "Workspace Lab"
+                              : location.pathname === "/karier/cv-ats"
+                                ? "CV ATS Builder"
+                                : location.pathname === "/karier/simulasi"
+                                  ? "Simulasi TKD & STAR"
+                                  : location.pathname === "/karier/mock-interview"
+                                    ? "Wawancara Suara AI"
+                                    : location.pathname === "/karier/asesmen-adaptif"
+                                      ? "Asesmen Adaptif"
+                                      : location.pathname === "/karier/mentoring"
+                                        ? "Mentoring 1-on-1"
+                                        : location.pathname === "/karier/beasiswa"
+                                          ? "Pusat Beasiswa"
+                                          : location.pathname === "/komunitas"
+                                            ? "Forum Diskusi"
+                                            : location.pathname === "/komunitas/kolaborasi"
+                                              ? "Kolaborasi Tim"
+                                              : location.pathname === "/komunitas/event"
+                                                ? "Event & Webinar"
+                                                : location.pathname === "/portal-mentor"
+                                                  ? "Portal Mentor"
+                                                  : location.pathname === "/portal-hrd"
+                                                    ? "Portal HRD"
+                                                    : location.pathname === "/kelola-lms"
+                                                      ? "Kelola Kurikulum"
+                                                      : location.pathname === "/profil"
+                                                        ? "Profil & Pengaturan"
+                                                        : location.pathname === "/profil/toko"
+                                                          ? "Toko Gems"
+                                                          : location.pathname === "/profil/analitik"
+                                                            ? "Analitik Belajar"
+                                                            : location.pathname === "/pusat-upgrade"
+                                                              ? "Program Beasiswa"
+                                                              : location.pathname === "/faq"
+                                                                ? "Bantuan & FAQ"
+                                                                : location.pathname === "/brand"
+                                                                  ? "Identitas Brand"
+                                                                  : "Ruang Kerja"}
                 </span>
-              </motion.div>
+              </div>
             )}
 
-            {/* Dynamic rendering of pages */}
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0.92 }}
-              animate={{ opacity: 1 }}
-              transition={{ duration: 0.12, ease: "easeOut" }}
-              className="w-full"
-            >
+            {/* Dynamic rendering of pages without full-tree remount */}
+            <div className="w-full">
               <ErrorBoundary resetKey={location.pathname}>
                 <Suspense fallback={<PageSkeleton />}><Routes location={location}>
                   <Route path="/" element={<Navigate to="/belajar" replace />} />
@@ -852,7 +882,7 @@ export default function App() {
                   {/* 404 Fallback Route */}
                   <Route path="*" element={<Navigate to="/belajar" replace />} />
                 </Routes></Suspense></ErrorBoundary>
-              </motion.div>
+              </div>
           </div>
 
           {/* FOOTER */}

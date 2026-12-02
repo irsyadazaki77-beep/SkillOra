@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Clock, Play, Pause, RotateCcw, Target, Sparkles, CheckCircle2, Award } from "lucide-react";
 import { playSound } from "../utils/sound";
 import { storage } from "../utils/storage";
@@ -18,34 +18,49 @@ function getTodayDateKey(): string {
 }
 
 export function DailyStudyTimerWidget({ onAddXp, showToast }: DailyStudyTimerWidgetProps) {
-  const todayKey = getTodayDateKey();
-  const isNewDay = storage.get("today_study_date", "") !== todayKey;
-  if (isNewDay) {
-    storage.set("today_study_date", todayKey);
-    storage.set("today_study_seconds", 0);
-    storage.set("target_claimed_today", false);
-  }
-
   const [targetMinutes, setTargetMinutes] = useState<number>(() => storage.get("daily_target_mins", 15));
-  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => (isNewDay ? 0 : storage.get("today_study_seconds", 0)));
+  const [elapsedSeconds, setElapsedSeconds] = useState<number>(() => {
+    const isNewDay = storage.get("today_study_date", "") !== getTodayDateKey();
+    return isNewDay ? 0 : storage.get("today_study_seconds", 0);
+  });
   const [isRunning, setIsRunning] = useState<boolean>(false);
-  const [isCompletedToday, setIsCompletedToday] = useState<boolean>(() => (isNewDay ? false : storage.get("target_claimed_today", false)));
+  const [isCompletedToday, setIsCompletedToday] = useState<boolean>(() => {
+    const isNewDay = storage.get("today_study_date", "") !== getTodayDateKey();
+    return isNewDay ? false : storage.get("target_claimed_today", false);
+  });
+  const elapsedRef = useRef(elapsedSeconds);
+  elapsedRef.current = elapsedSeconds;
+
+  // Reset stored daily counters cleanly inside an effect on a new day
+  useEffect(() => {
+    const todayKey = getTodayDateKey();
+    if (storage.get("today_study_date", "") !== todayKey) {
+      storage.set("today_study_date", todayKey);
+      storage.set("today_study_seconds", 0);
+      storage.set("target_claimed_today", false);
+    }
+    return () => {
+      storage.set("today_study_seconds", elapsedRef.current);
+    };
+  }, []);
 
   useEffect(() => {
-    let interval: any = null;
-    if (isRunning) {
-      interval = setInterval(() => {
-        setElapsedSeconds((prev) => {
-          const next = prev + 1;
-          storage.set("today_study_seconds", next);
-          return next;
-        });
-      }, 1000);
-    } else {
-      clearInterval(interval);
+    if (!isRunning) {
+      storage.set("today_study_seconds", elapsedRef.current);
+      return;
     }
+    const interval = setInterval(() => {
+      setElapsedSeconds((prev) => prev + 1);
+    }, 1000);
     return () => clearInterval(interval);
   }, [isRunning]);
+
+  // Persist every 10 seconds while running instead of hitting localStorage every tick
+  useEffect(() => {
+    if (elapsedSeconds > 0 && elapsedSeconds % 10 === 0) {
+      storage.set("today_study_seconds", elapsedSeconds);
+    }
+  }, [elapsedSeconds]);
 
   const elapsedMinutes = Math.floor(elapsedSeconds / 60);
   const progressPercent = Math.min(Math.round((elapsedMinutes / targetMinutes) * 100), 100);

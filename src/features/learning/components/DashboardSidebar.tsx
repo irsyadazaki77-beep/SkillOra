@@ -1,5 +1,5 @@
 import React from "react";
-import { CheckCircle2, Award, Briefcase, ChevronRight, BrainCircuit } from "lucide-react";
+import { CheckCircle2, Compass, Zap, ChevronRight, HelpCircle } from "lucide-react";
 import { Course, Profile } from "../../../types";
 import { Button } from "../../../components/ui/Button";
 import { ProgressBar } from "../../../components/ui/ProgressBar";
@@ -24,9 +24,9 @@ export function DashboardSidebar({
   courses = [],
   claimingQuestId,
   handleClaimQuest,
-  onNavigateToSertifikasi,
   onNavigateToSimulasi,
   onNavigateToKarier,
+  onNavigateToKomunitas,
   weeklyTarget: propWeeklyTarget,
   savingWeeklyGoal = false,
   onSetWeeklyTarget,
@@ -269,13 +269,13 @@ export function DashboardSidebar({
         )}
       </div>
 
-      {/* 4. Quick Career Links */}
+      {/* 4. Helpful Shortcuts */}
       <div className="p-3">
         <div className="space-y-0.5">
           {[
-            { label: "Sertifikasi & Proyek", icon: Award, onClick: onNavigateToSertifikasi },
-            { label: "Simulasi Wawancara & TKD", icon: BrainCircuit, onClick: onNavigateToSimulasi },
-            { label: "Lowongan Mitra Industri", icon: Briefcase, onClick: onNavigateToKarier },
+            { label: "Lihat Peta Semua Fitur", icon: Compass, onClick: onNavigateToKarier },
+            { label: "Latihan & Bank Soal", icon: Zap, onClick: onNavigateToSimulasi },
+            { label: "Panduan & Bantuan (FAQ)", icon: HelpCircle, onClick: onNavigateToKomunitas },
           ].map((link) => {
             const Icon = link.icon;
             return (

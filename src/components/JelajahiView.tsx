@@ -1,15 +1,15 @@
-import React from "react";
-import { motion } from "motion/react";
+import React, { useMemo, useState } from "react";
 import {
-  Compass,
   ArrowRight,
-  Sparkles,
   Zap,
+  Bot,
   Flame,
   Gem,
   ArrowUpRight,
+  Search,
+  X,
 } from "lucide-react";
-import { features } from "../data/jelajahiMenu";
+import { features, featureGroups, FeatureGroupId } from "../data/jelajahiMenu";
 import { Profile } from "../types";
 
 interface JelajahiViewProps {
@@ -25,155 +25,245 @@ export function JelajahiView({
   onOpenFlashChallenge,
   onOpenMentorChat,
 }: JelajahiViewProps) {
+  const [selectedGroup, setSelectedGroup] = useState<"semua" | FeatureGroupId>("semua");
+  const [searchQuery, setSearchQuery] = useState("");
+
+  const filteredGroups = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    return featureGroups
+      .filter((g) => selectedGroup === "semua" || g.id === selectedGroup)
+      .map((group) => {
+        const items = features.filter((item) => {
+          if (item.group !== group.id) return false;
+          if (!q) return true;
+          return (
+            item.title.toLowerCase().includes(q) ||
+            item.description.toLowerCase().includes(q) ||
+            item.kicker.toLowerCase().includes(q)
+          );
+        });
+        return { ...group, items };
+      })
+      .filter((g) => g.items.length > 0);
+  }, [selectedGroup, searchQuery]);
+
   return (
-    <div className="w-full space-y-6 py-2">
-      {/* Clean Adaptive Header (Light & Dark Mode) */}
-      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-200 dark:border-zinc-800 pb-5">
+    <div className="w-full space-y-6 pb-8">
+      {/* Clean Editorial Header */}
+      <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-zinc-200/80 dark:border-zinc-800/80 pb-5">
         <div className="space-y-1.5 max-w-2xl">
-          <p className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-            <Compass className="w-3.5 h-3.5" />
-            Jelajahi Semua Fitur · 100% Gratis
+          <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+            Peta fitur &amp; panduan arah
           </p>
-          <h1 className="text-2xl sm:text-3xl font-display font-bold text-zinc-950 dark:text-white tracking-tight">
-            Semua Alat Belajar &amp; Karier di Satu Tempat
+          <h1 className="text-2xl sm:text-[28px] font-display font-bold text-zinc-950 dark:text-white tracking-tight text-balance">
+            Semua Alat Belajar hingga Karier dalam 4 Tahap
           </h1>
           <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-            Pilih fitur yang paling kamu butuhkan hari ini — mulai dari latihan soal, pembuatan CV, simulasi wawancara, sampai info lowongan dan beasiswa.
+            Bingung mulai dari mana? Telusuri seluruh halaman Skillora yang sudah dikelompokkan sesuai urutan perjalanan belajar hingga melamar kerja.
           </p>
         </div>
 
         {/* Compact Status Summary */}
-        <div className="flex items-center gap-4 px-4 py-3 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 shrink-0">
+        <div className="flex items-center gap-4 px-4 py-2.5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 shrink-0 self-start lg:self-auto">
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-500 flex items-center justify-center">
-              <Flame className="w-4 h-4" />
-            </div>
+            <Flame className="w-4 h-4 text-amber-500 shrink-0" />
             <div>
-              <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">Belajar Beruntun</span>
-              <span className="text-sm font-bold font-mono text-zinc-950 dark:text-white tabular-nums">
-                {profile.streak || 0} Hari
+              <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">Streak</span>
+              <span className="text-xs font-semibold font-mono text-zinc-950 dark:text-white tabular-nums">
+                {profile.streak || 0} hari
               </span>
             </div>
           </div>
 
-          <div className="w-px h-8 bg-zinc-200 dark:bg-zinc-800" />
+          <div className="w-px h-7 bg-zinc-200 dark:bg-zinc-800" />
 
           <div className="flex items-center gap-2">
-            <div className="w-8 h-8 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
-              <Gem className="w-4 h-4" />
-            </div>
+            <Gem className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
             <div>
-              <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">Koin Belajar</span>
-              <span className="text-sm font-bold font-mono text-zinc-950 dark:text-white tabular-nums">
-                {profile.gems || 0} Gems
+              <span className="block text-[11px] text-zinc-500 dark:text-zinc-400">Gems</span>
+              <span className="text-xs font-semibold font-mono text-zinc-950 dark:text-white tabular-nums">
+                {profile.gems || 0}
               </span>
             </div>
           </div>
         </div>
       </header>
 
-      {/* Quick Action Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Quick Actions Strip */}
+      <div className="bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 rounded-xl overflow-hidden grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-zinc-200/80 dark:divide-zinc-800/80">
         <button
           type="button"
           onClick={onOpenFlashChallenge}
-          className="group text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/70 p-5 sm:p-6 rounded-2xl transition-colors cursor-pointer flex flex-col justify-between gap-4"
+          className="group text-left p-5 hover:bg-zinc-50/70 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer flex items-start justify-between gap-4"
         >
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center shrink-0 border border-amber-200/70 dark:border-amber-800/50">
-              <Zap className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-base sm:text-lg font-display font-bold text-zinc-950 dark:text-white">
-                Tantangan Kuis Kilat (1 Menit)
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Jawab pertanyaan cepat untuk pemanasan otak sekaligus mengumpulkan tambahan koin belajar.
-              </p>
-            </div>
+          <div className="space-y-1 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-600 dark:text-amber-400">
+              <Zap className="w-3.5 h-3.5" />
+              Pemanasan 1 menit
+            </span>
+            <h2 className="text-sm sm:text-base font-display font-semibold text-zinc-950 dark:text-white">
+              Tantangan Kuis Kilat
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              Jawab 1 pertanyaan cepat untuk melatih fokus sekaligus menambah koin Gems.
+            </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 group-hover:gap-2.5 transition-all">
-            Mulai Kuis Kilat <ArrowRight className="w-3.5 h-3.5" />
-          </span>
+          <ArrowRight className="w-4 h-4 text-zinc-300 dark:text-zinc-700 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors shrink-0 mt-1" />
         </button>
 
         <button
           type="button"
           onClick={onOpenMentorChat}
-          className="group text-left bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/70 p-5 sm:p-6 rounded-2xl transition-colors cursor-pointer flex flex-col justify-between gap-4"
+          className="group text-left p-5 hover:bg-zinc-50/70 dark:hover:bg-zinc-900/50 transition-colors cursor-pointer flex items-start justify-between gap-4"
         >
-          <div className="flex items-start gap-3.5">
-            <div className="w-11 h-11 rounded-xl bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 border border-emerald-200/70 dark:border-emerald-800/50">
-              <Sparkles className="w-5 h-5" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-base sm:text-lg font-display font-bold text-zinc-950 dark:text-white">
-                Tanya Asisten Belajar AI
-              </h2>
-              <p className="text-xs sm:text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
-                Bingung dengan materi, error kode, atau langkah melamar kerja? Tanyakan kapan saja dengan bahasa sehari-hari.
-              </p>
-            </div>
+          <div className="space-y-1 min-w-0">
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
+              <Bot className="w-3.5 h-3.5" />
+              Panduan interaktif
+            </span>
+            <h2 className="text-sm sm:text-base font-display font-semibold text-zinc-950 dark:text-white">
+              Tanya Asisten Belajar AI
+            </h2>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+              Tanyakan materi yang belum dipahami, debugging kode, atau langkah karier kapan saja.
+            </p>
           </div>
-          <span className="inline-flex items-center gap-1.5 text-xs font-bold text-emerald-600 dark:text-emerald-400 group-hover:gap-2.5 transition-all">
-            Buka Asisten AI <ArrowRight className="w-3.5 h-3.5" />
-          </span>
+          <ArrowRight className="w-4 h-4 text-zinc-300 dark:text-zinc-700 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors shrink-0 mt-1" />
         </button>
       </div>
 
-      {/* Feature Directory Grid */}
-      <section className="space-y-4">
-        <div className="flex items-center justify-between gap-4">
-          <h2 className="text-lg sm:text-xl font-display font-bold text-zinc-950 dark:text-white">
-            Daftar Fitur Utama
-          </h2>
-          <span className="text-xs font-mono font-semibold text-zinc-500 dark:text-zinc-400 px-2.5 py-1 rounded-lg bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800">
-            {features.length} Menu Tersedia
-          </span>
+      {/* Filter & Search Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="inline-flex items-center p-1 bg-zinc-100/90 dark:bg-zinc-900 rounded-lg border border-zinc-200/80 dark:border-zinc-800 overflow-x-auto max-w-full hide-scrollbar">
+          {[
+            { id: "semua" as const, label: "Semua" },
+            { id: "belajar" as const, label: "1. Belajar" },
+            { id: "karier" as const, label: "2. Karier" },
+            { id: "komunitas" as const, label: "3. Komunitas" },
+            { id: "akun" as const, label: "4. Akun & Bantuan" },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setSelectedGroup(tab.id)}
+              className={`px-3 py-1.5 rounded-md text-xs font-medium whitespace-nowrap shrink-0 transition-colors cursor-pointer ${
+                selectedGroup === tab.id
+                  ? "bg-white dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold shadow-2xs"
+                  : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {features.map((item, idx) => {
-            const Icon = item.icon;
-            return (
-              <motion.button
-                type="button"
-                key={item.id}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25, delay: Math.min(idx * 0.03, 0.25) }}
-                onClick={() => onNavigate(item.id)}
-                className="group text-left flex flex-col justify-between p-5 rounded-xl bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 hover:border-emerald-500/60 transition-colors cursor-pointer h-full"
-              >
-                <div className="space-y-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="w-10 h-10 rounded-xl bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 group-hover:bg-emerald-50 dark:group-hover:bg-emerald-950/50 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 flex items-center justify-center transition-colors">
-                      <Icon className="w-4 h-4" />
-                    </div>
-                    <span className="text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-300">
-                      {item.badge}
-                    </span>
-                  </div>
-
-                  <div>
-                    <h3 className="text-sm sm:text-base font-display font-bold text-zinc-950 dark:text-white group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                      {item.title}
-                    </h3>
-                    <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed mt-1">
-                      {item.description}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800 flex items-center justify-between text-xs font-semibold text-zinc-700 dark:text-zinc-300 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
-                  <span>{item.actionLabel}</span>
-                  <ArrowUpRight className="w-3.5 h-3.5" />
-                </div>
-              </motion.button>
-            );
-          })}
+        <div className="relative w-full sm:w-64">
+          <Search className="w-3.5 h-3.5 text-zinc-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
+            placeholder="Cari fitur (misal: CV, BUMN, Lab)..."
+            aria-label="Cari fitur di Skillora"
+            className="w-full h-9 pl-8 pr-8 rounded-lg bg-white dark:bg-[#111114] border border-zinc-200 dark:border-zinc-800 focus:border-emerald-600 dark:focus:border-emerald-500 text-xs text-zinc-950 dark:text-zinc-100 placeholder:text-zinc-400 outline-none transition-colors"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery("")}
+              aria-label="Bersihkan pencarian"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
-      </section>
+      </div>
+
+      {/* Grouped Feature Sections */}
+      {filteredGroups.length === 0 ? (
+        <div className="bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 rounded-xl p-10 text-center space-y-2">
+          <p className="text-sm font-semibold text-zinc-950 dark:text-white">
+            Fitur tidak ditemukan
+          </p>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            Coba kata kunci lain atau tampilkan semua tahap.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setSearchQuery("");
+              setSelectedGroup("semua");
+            }}
+            className="mt-2 px-3.5 py-1.5 rounded-lg border border-zinc-200 dark:border-zinc-800 text-xs font-medium text-zinc-700 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-900 cursor-pointer"
+          >
+            Tampilkan semua fitur
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-8">
+          {filteredGroups.map((group) => (
+            <section key={group.id} className="space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-1">
+                <div>
+                  <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+                    {group.step}
+                  </p>
+                  <h2 className="font-display text-base sm:text-lg font-semibold text-zinc-950 dark:text-white">
+                    {group.title}
+                  </h2>
+                  <p className="text-xs text-zinc-500 dark:text-zinc-400">
+                    {group.subtitle}
+                  </p>
+                </div>
+                <span className="text-xs font-mono text-zinc-400 tabular-nums shrink-0">
+                  {group.items.length} menu
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      type="button"
+                      key={item.id}
+                      onClick={() => onNavigate(item.id)}
+                      className="group text-left flex flex-col justify-between p-4 sm:p-5 rounded-xl bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors cursor-pointer h-full"
+                    >
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                          <span className="inline-flex items-center gap-1.5 font-medium text-emerald-700 dark:text-emerald-400">
+                            <Icon className="w-3.5 h-3.5 shrink-0" />
+                            <span>{item.kicker}</span>
+                          </span>
+                          <ArrowUpRight className="w-3.5 h-3.5 text-zinc-300 dark:text-zinc-700 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors shrink-0" />
+                        </div>
+
+                        <div className="space-y-1">
+                          <h3 className="text-sm font-display font-semibold text-zinc-950 dark:text-white group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                            {item.title}
+                          </h3>
+                          <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+                            {item.description}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 pt-3 border-t border-zinc-100 dark:border-zinc-800/80 flex items-center justify-between text-xs font-medium text-zinc-700 dark:text-zinc-300 group-hover:text-emerald-700 dark:group-hover:text-emerald-400 transition-colors">
+                        <span>{item.actionLabel}</span>
+                        <ArrowRight className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform" />
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
+
+export default JelajahiView;

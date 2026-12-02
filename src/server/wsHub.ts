@@ -134,6 +134,11 @@ export function attachWsHub(httpServer: HttpServer) {
   const interviewWss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
   const arenaWss = new WebSocketServer({ noServer: true, maxPayload: 256 * 1024 });
 
+  // Prevent unhandled WebSocketServer errors from crashing the Node process
+  collabWss.on("error", (err) => console.warn("Collab WSS notice:", err?.message || err));
+  interviewWss.on("error", (err) => console.warn("Interview WSS notice:", err?.message || err));
+  arenaWss.on("error", (err) => console.warn("Arena WSS notice:", err?.message || err));
+
   // Room map: roomId -> Set<WebSocket>
   const roomSubscribers = new Map<string, Set<WebSocket>>();
 
@@ -153,6 +158,11 @@ export function attachWsHub(httpServer: HttpServer) {
       }
     }
   }
+
+  // Periodic background cleanup so abandoned arena rooms never accumulate in RAM
+  const pruneTimer = setInterval(pruneStaleArenaRooms, 5 * 60 * 1000);
+  pruneTimer.unref();
+  httpServer.on("close", () => clearInterval(pruneTimer));
 
   function broadcastToRoom(roomId: string, payload: any) {
     const subs = roomSubscribers.get(roomId);
@@ -567,8 +577,15 @@ export function attachWsHub(httpServer: HttpServer) {
           }
         }
       } catch (err: any) {
-        ws.send(JSON.stringify({ type: "error", message: err.message || "Gagal memproses aksi Arena." }));
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "error", message: err.message || "Gagal memproses aksi Arena." }));
+        }
       }
+    });
+
+    ws.on("error", () => {
+      arenaClients.delete(ws);
+      removeSocketFromArenaRoom(ws);
     });
 
     ws.on("close", () => {
@@ -579,6 +596,13 @@ export function attachWsHub(httpServer: HttpServer) {
 
   collabWss.on("connection", async (ws: WebSocket, _req: IncomingMessage, context: { roomId: string; user: AuthenticatedWsIdentity }) => {
     const { roomId, user } = context;
+    ws.on("error", () => {
+      const subs = roomSubscribers.get(roomId);
+      if (subs) {
+        subs.delete(ws);
+        if (subs.size === 0) roomSubscribers.delete(roomId);
+      }
+    });
     try {
       const existingRoom = await db.query.collabRooms.findFirst({
         where: eq(collabRooms.roomId, roomId),
@@ -627,7 +651,9 @@ export function attachWsHub(httpServer: HttpServer) {
           broadcastToRoom(roomId, { type: "task:sync", roomId, tasks });
         }
       } catch (err: any) {
-        ws.send(JSON.stringify({ type: "error", message: err.message || "Gagal memproses pesan kolaborasi." }));
+        if (ws.readyState === WebSocket.OPEN) {
+          ws.send(JSON.stringify({ type: "error", message: err.message || "Gagal memproses pesan kolaborasi." }));
+        }
       }
     });
 
@@ -642,6 +668,13 @@ export function attachWsHub(httpServer: HttpServer) {
 
   interviewWss.on("connection", async (clientWs: WebSocket, _req: IncomingMessage, context: { sessionId: string; user: AuthenticatedWsIdentity }) => {
     const { sessionId } = context;
+    clientWs.on("error", () => {
+      try {
+        clientWs.close();
+      } catch {
+        // ignore
+      }
+    });
     const key = process.env.GEMINI_API_KEY;
     if (!key) {
       clientWs.send(JSON.stringify({ type: "error", message: "GEMINI_API_KEY belum tersedia di server." }));

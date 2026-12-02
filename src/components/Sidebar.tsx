@@ -18,6 +18,10 @@ import {
   PanelLeftOpen,
   Compass,
   HeartHandshake,
+  Calendar,
+  GraduationCap,
+  HelpCircle,
+  BrainCircuit,
 } from "lucide-react";
 import { Link, useLocation } from "react-router-dom";
 import { Profile } from "../types";
@@ -27,6 +31,20 @@ import { ROUTES } from "../routes";
 interface SidebarProps {
   profile: Profile;
   onLogout: () => void;
+}
+
+interface NavItem {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+  matchPaths?: string[];
+  exact?: boolean;
+}
+
+interface NavGroup {
+  title: string;
+  ariaLabel: string;
+  items: NavItem[];
 }
 
 function getUserInitials(name?: string): string {
@@ -61,50 +79,136 @@ export const Sidebar = memo(function Sidebar({ profile, onLogout }: SidebarProps
     });
   };
 
-  const isActive = (path: string) => {
-    if (path === ROUTES.learning.root) {
-      return location.pathname === ROUTES.learning.root || location.pathname === "/";
-    }
-    if (path === ROUTES.lab.root) {
-      return location.pathname.startsWith("/lab");
-    }
-    if (path === ROUTES.arena.root) {
-      return location.pathname.startsWith("/arena");
-    }
-    if (path === ROUTES.learning.catalog) {
-      return (
-        location.pathname.startsWith("/belajar/katalog") ||
-        location.pathname.startsWith("/belajar/kursus")
+  const isItemActive = (item: NavItem) => {
+    const pathname = location.pathname;
+    if (item.matchPaths && item.matchPaths.length > 0) {
+      return item.matchPaths.some((p) =>
+        p.endsWith("*") ? pathname.startsWith(p.slice(0, -1)) : pathname === p
       );
     }
-    if (path === ROUTES.career.jobs) {
-      return location.pathname === ROUTES.career.jobs;
+    if (item.exact) {
+      return pathname === item.id;
     }
-    return location.pathname.startsWith(path);
+    return pathname === item.id || pathname.startsWith(`${item.id}/`);
   };
 
-  const primaryPillars = [
-    { id: ROUTES.learning.root, label: "Beranda Belajar", icon: LayoutDashboard },
-    { id: ROUTES.learning.catalog, label: "Katalog Kursus", icon: BookOpen },
-    { id: ROUTES.lab.root, label: "Lab Praktik", icon: Terminal },
-    { id: ROUTES.arena.root, label: "Arena & Liga", icon: Trophy },
-    { id: ROUTES.career.jobs, label: "Bursa Karier", icon: Briefcase },
+  const navGroups: NavGroup[] = [
+    {
+      title: "Utama",
+      ariaLabel: "Navigasi Utama",
+      items: [
+        {
+          id: ROUTES.learning.root,
+          label: "Beranda",
+          icon: LayoutDashboard,
+          matchPaths: ["/", ROUTES.learning.root],
+        },
+        {
+          id: "/jelajahi",
+          label: "Peta Fitur",
+          icon: Compass,
+          exact: true,
+        },
+      ],
+    },
+    {
+      title: "1. Belajar & Praktik",
+      ariaLabel: "Belajar dan Praktik",
+      items: [
+        {
+          id: ROUTES.learning.catalog,
+          label: "Katalog Kursus",
+          icon: BookOpen,
+          matchPaths: [ROUTES.learning.catalog, "/belajar/kursus*"],
+        },
+        {
+          id: ROUTES.learning.lmsWorkspace,
+          label: "Ruang LMS Fokus",
+          icon: Layers,
+        },
+        {
+          id: ROUTES.lab.root,
+          label: "Lab Praktik",
+          icon: Terminal,
+          matchPaths: ["/lab*"],
+        },
+        {
+          id: ROUTES.learning.practice,
+          label: "Latihan & Soal",
+          icon: Zap,
+          matchPaths: ["/belajar/latihan*"],
+        },
+        {
+          id: ROUTES.arena.root,
+          label: "Arena & Liga",
+          icon: Trophy,
+          matchPaths: ["/arena*"],
+        },
+        {
+          id: ROUTES.learning.project,
+          label: "Proyek & Sertifikat",
+          icon: Award,
+        },
+      ],
+    },
+    {
+      title: "2. Persiapan Karier",
+      ariaLabel: "Persiapan Karier",
+      items: [
+        {
+          id: ROUTES.career.jobs,
+          label: "Bursa Kerja",
+          icon: Briefcase,
+          matchPaths: [ROUTES.career.jobs, ROUTES.career.portfolio, ROUTES.career.campus],
+        },
+        {
+          id: ROUTES.career.cvBuilder,
+          label: "CV ATS Builder",
+          icon: FileText,
+        },
+        {
+          id: ROUTES.career.simulation,
+          label: "Simulasi & Interview",
+          icon: BrainCircuit,
+          matchPaths: [
+            ROUTES.career.simulation,
+            ROUTES.career.adaptive,
+            ROUTES.career.voiceInterview,
+          ],
+        },
+        {
+          id: ROUTES.career.mentoring,
+          label: "Mentoring & Beasiswa",
+          icon: GraduationCap,
+          matchPaths: [ROUTES.career.mentoring, ROUTES.career.scholarship],
+        },
+      ],
+    },
+    {
+      title: "3. Komunitas",
+      ariaLabel: "Komunitas",
+      items: [
+        {
+          id: ROUTES.community.forum,
+          label: "Forum Diskusi",
+          icon: MessageSquare,
+          exact: true,
+        },
+        {
+          id: ROUTES.community.collaboration,
+          label: "Kolaborasi Tim",
+          icon: Users,
+        },
+        {
+          id: ROUTES.community.event,
+          label: "Event & Webinar",
+          icon: Calendar,
+        },
+      ],
+    },
   ];
 
-  const workspaceShortcuts = [
-    { id: ROUTES.learning.lmsWorkspace, label: "Ruang LMS Fokus", icon: Layers },
-    { id: ROUTES.learning.practice, label: "Latihan & Soal", icon: Zap },
-    { id: ROUTES.learning.project, label: "Sertifikasi", icon: Award },
-    { id: ROUTES.career.cvBuilder, label: "CV ATS Builder", icon: FileText },
-    { id: ROUTES.community.forum, label: "Forum Diskusi", icon: Users },
-    { id: ROUTES.community.collaboration, label: "Kolaborasi Tim", icon: MessageSquare },
-  ];
-
-  const partnerItems: Array<{
-    id: string;
-    label: string;
-    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-  }> = [];
+  const partnerItems: NavItem[] = [];
   if (
     accountRole === "mentor" ||
     accountRole === "admin" ||
@@ -135,7 +239,7 @@ export const Sidebar = memo(function Sidebar({ profile, onLogout }: SidebarProps
   return (
     <aside
       className={`hidden lg:flex shrink-0 flex-col border-r border-zinc-200/90 dark:border-zinc-800/90 bg-white dark:bg-[#0c0c0e] h-full relative z-30 transition-[width] duration-200 ease-out ${
-        collapsed ? "w-[68px]" : "w-[236px]"
+        collapsed ? "w-[68px]" : "w-[244px]"
       }`}
     >
       {/* Brand Header (Zero-Pill Brand Zone) */}
@@ -185,83 +289,47 @@ export const Sidebar = memo(function Sidebar({ profile, onLogout }: SidebarProps
         </div>
       )}
 
-      {/* Navigation Rail */}
+      {/* Journey-Aligned Navigation Rail */}
       <div className={`flex-1 overflow-y-auto ${collapsed ? "px-2 py-3 space-y-4" : "px-3 py-4 space-y-5"}`}>
-        <div>
-          {!collapsed && (
-            <p className="px-2.5 mb-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
-              Ruang utama
-            </p>
-          )}
-          <nav className="space-y-0.5" aria-label="Navigasi Utama">
-            {primaryPillars.map((item) => {
-              const active = isActive(item.id);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.id}
-                  to={item.id}
-                  title={collapsed ? item.label : undefined}
-                  aria-label={item.label}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center ${
-                    collapsed ? "justify-center px-2 py-2" : "gap-2.5 px-2.5 py-2"
-                  } rounded-lg text-[13px] transition-colors whitespace-nowrap ${
-                    active
-                      ? "bg-zinc-100/90 dark:bg-zinc-800/80 text-zinc-950 dark:text-white font-semibold"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-900/70 font-medium"
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      active ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400 dark:text-zinc-500"
+        {navGroups.map((group) => (
+          <div key={group.title}>
+            {!collapsed && (
+              <p className="px-2.5 mb-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
+                {group.title}
+              </p>
+            )}
+            <nav className="space-y-0.5" aria-label={group.ariaLabel}>
+              {group.items.map((item) => {
+                const active = isItemActive(item);
+                const Icon = item.icon;
+                return (
+                  <Link
+                    key={item.id}
+                    to={item.id}
+                    title={collapsed ? item.label : undefined}
+                    aria-label={item.label}
+                    aria-current={active ? "page" : undefined}
+                    className={`flex items-center ${
+                      collapsed ? "justify-center px-2 py-2" : "gap-2.5 px-2.5 py-1.5"
+                    } rounded-lg text-[13px] transition-colors whitespace-nowrap ${
+                      active
+                        ? "bg-zinc-100/90 dark:bg-zinc-800/80 text-zinc-950 dark:text-white font-semibold"
+                        : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-900/70 font-medium"
                     }`}
-                    strokeWidth={active ? 2.1 : 1.75}
-                  />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-
-        <div>
-          {!collapsed && (
-            <p className="px-2.5 mb-1.5 text-[11px] font-medium text-zinc-400 dark:text-zinc-500">
-              Alat &amp; komunitas
-            </p>
-          )}
-          <nav className="space-y-0.5" aria-label="Alat dan Komunitas">
-            {workspaceShortcuts.map((item) => {
-              const active = isActive(item.id);
-              const Icon = item.icon;
-              return (
-                <Link
-                  key={item.id}
-                  to={item.id}
-                  title={collapsed ? item.label : undefined}
-                  aria-label={item.label}
-                  aria-current={active ? "page" : undefined}
-                  className={`flex items-center ${
-                    collapsed ? "justify-center px-2 py-2" : "gap-2.5 px-2.5 py-1.5"
-                  } rounded-lg text-[13px] transition-colors whitespace-nowrap ${
-                    active
-                      ? "bg-zinc-100/90 dark:bg-zinc-800/80 text-zinc-950 dark:text-white font-semibold"
-                      : "text-zinc-600 dark:text-zinc-400 hover:text-zinc-950 dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-900/70 font-medium"
-                  }`}
-                >
-                  <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      active ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400 dark:text-zinc-500"
-                    }`}
-                    strokeWidth={active ? 2.1 : 1.75}
-                  />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
+                  >
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? "text-emerald-600 dark:text-emerald-400" : "text-zinc-400 dark:text-zinc-500"
+                      }`}
+                      strokeWidth={active ? 2.1 : 1.75}
+                    />
+                    {!collapsed && <span className="truncate">{item.label}</span>}
+                  </Link>
+                );
+              })}
+            </nav>
+          </div>
+        ))}
 
         {partnerItems.length > 0 && (
           <div>
@@ -272,7 +340,7 @@ export const Sidebar = memo(function Sidebar({ profile, onLogout }: SidebarProps
             )}
             <nav className="space-y-0.5" aria-label="Portal Mitra">
               {partnerItems.map((item) => {
-                const active = isActive(item.id);
+                const active = isItemActive(item);
                 const Icon = item.icon;
                 return (
                   <Link
@@ -304,30 +372,30 @@ export const Sidebar = memo(function Sidebar({ profile, onLogout }: SidebarProps
         )}
       </div>
 
-      {/* Quiet Footer */}
+      {/* Quiet Utility Footer */}
       <div className="p-2.5 border-t border-zinc-200/80 dark:border-zinc-800/80 space-y-1">
         <Link
-          to={ROUTES.brand}
-          title={collapsed ? "Identitas Brand" : undefined}
+          to={ROUTES.faq}
+          title={collapsed ? "Bantuan & FAQ" : undefined}
           className={`flex items-center ${
             collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5"
           } rounded-lg text-xs font-medium transition-colors ${
-            isActive(ROUTES.brand)
+            location.pathname === ROUTES.faq
               ? "bg-zinc-100 dark:bg-zinc-800 text-zinc-950 dark:text-white font-semibold"
               : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-900/70"
           }`}
         >
-          <Compass className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
-          {!collapsed && <span className="truncate">Identitas Brand</span>}
+          <HelpCircle className="w-3.5 h-3.5 text-zinc-400 shrink-0" />
+          {!collapsed && <span className="truncate">Bantuan &amp; FAQ</span>}
         </Link>
 
         <Link
           to={ROUTES.upgrade}
-          title={collapsed ? (isSponsorOrPartner ? "Mitra Aktif" : "Program Mitra HRD") : undefined}
+          title={collapsed ? (isSponsorOrPartner ? "Mitra Aktif" : "Program Beasiswa") : undefined}
           className={`flex items-center ${
             collapsed ? "justify-center p-2" : "gap-2.5 px-2.5 py-1.5"
           } rounded-lg text-xs font-medium transition-colors ${
-            isActive(ROUTES.upgrade)
+            location.pathname === ROUTES.upgrade
               ? "bg-zinc-100 dark:bg-zinc-800 text-emerald-700 dark:text-emerald-400 font-semibold"
               : "text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-100 hover:bg-zinc-50 dark:hover:bg-zinc-900/70"
           }`}

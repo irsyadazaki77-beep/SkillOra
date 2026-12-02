@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo, memo } from "react";
 import { Check, Copy, Terminal } from "lucide-react";
 
 interface MarkdownRendererProps {
@@ -289,32 +289,40 @@ function renderTextBlocks(segment: string, keyPrefix: string): React.ReactNode[]
  * Safe React Markdown renderer supporting headings, lists, blockquotes,
  * tables, inline code/links/bold, and fenced code blocks with copy button.
  */
-export function MarkdownRenderer({ content, className = "" }: MarkdownRendererProps) {
+export const MarkdownRenderer = memo(function MarkdownRenderer({
+  content,
+  className = "",
+}: MarkdownRendererProps) {
   const safeContent = typeof content === "string" ? content : "";
-  const fenceRegex = /```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/g;
-  const elements: React.ReactNode[] = [];
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-  let blockIdx = 0;
 
-  while ((match = fenceRegex.exec(safeContent)) !== null) {
-    if (match.index > lastIndex) {
-      const textBefore = safeContent.slice(lastIndex, match.index);
-      elements.push(...renderTextBlocks(textBefore, `seg-${blockIdx++}`));
+  const elements = useMemo(() => {
+    const fenceRegex = /```([a-zA-Z0-9_+-]*)\r?\n([\s\S]*?)```/g;
+    const out: React.ReactNode[] = [];
+    let lastIndex = 0;
+    let match: RegExpExecArray | null;
+    let blockIdx = 0;
+
+    while ((match = fenceRegex.exec(safeContent)) !== null) {
+      if (match.index > lastIndex) {
+        const textBefore = safeContent.slice(lastIndex, match.index);
+        out.push(...renderTextBlocks(textBefore, `seg-${blockIdx++}`));
+      }
+      out.push(
+        <FencedCodeBlock
+          key={`code-${blockIdx++}`}
+          language={match[1] || "code"}
+          code={match[2].replace(/\n$/, "")}
+        />
+      );
+      lastIndex = fenceRegex.lastIndex;
     }
-    elements.push(
-      <FencedCodeBlock
-        key={`code-${blockIdx++}`}
-        language={match[1] || "code"}
-        code={match[2].replace(/\n$/, "")}
-      />
-    );
-    lastIndex = fenceRegex.lastIndex;
-  }
 
-  if (lastIndex < safeContent.length) {
-    elements.push(...renderTextBlocks(safeContent.slice(lastIndex), `seg-${blockIdx++}`));
-  }
+    if (lastIndex < safeContent.length) {
+      out.push(...renderTextBlocks(safeContent.slice(lastIndex), `seg-${blockIdx++}`));
+    }
+
+    return out;
+  }, [safeContent]);
 
   return <div className={`space-y-3 ${className}`}>{elements}</div>;
-}
+});

@@ -5,69 +5,107 @@ import { ROUTES } from "../../../routes";
 
 interface CareerJourneyStepperProps {
   profile: Profile;
-  hasActiveOrCompletedCourse: boolean;
+  activeCoursesCount: number;
+  completedCoursesCount: number;
+  completedLessonsCount: number;
+  nextLessonPath?: string;
 }
 
 export function CareerJourneyStepper({
   profile,
-  hasActiveOrCompletedCourse,
+  activeCoursesCount,
+  completedCoursesCount,
+  completedLessonsCount,
+  nextLessonPath,
 }: CareerJourneyStepperProps) {
   const navigate = useNavigate();
 
   const hasCert =
     (profile.certificates?.length || 0) > 0 || (profile.certifiedCourses?.length || 0) > 0;
-  const isCareerReady = ["applied", "hired"].includes(profile.careerStage || "");
+  const appliedCount = Object.keys(profile.appliedJobs || {}).length;
+  const isCareerReady = appliedCount > 0 || ["applied", "hired"].includes(profile.careerStage || "");
   const hasSkills = (profile.skills?.length || 0) >= 4;
+  const step1Done = completedCoursesCount > 0;
 
   const steps = [
     {
       step: 1,
-      title: "Belajar & Kuis",
-      subtitle: "Selesaikan modul inti",
-      done: hasActiveOrCompletedCourse || (profile.xp || 0) > 0,
-      path: ROUTES.learning.catalog,
+      title: "Pelajari Modul",
+      subtitle: step1Done
+        ? `${completedCoursesCount} kursus selesai`
+        : completedLessonsCount > 0
+        ? `${completedLessonsCount} bab selesai`
+        : activeCoursesCount > 0
+        ? "Sedang dipelajari"
+        : "Pilih kursus awal",
+      ctaLabel: completedLessonsCount > 0 ? "Lanjut Belajar" : "Pilih Kursus",
+      done: step1Done,
+      path: nextLessonPath || ROUTES.learning.catalog,
     },
     {
       step: 2,
       title: "Proyek & Sertifikat",
-      subtitle: "Validasi portofolio",
+      subtitle: hasCert ? "Sertifikat terbit" : "Kumpulkan proyek akhir",
+      ctaLabel: "Ajukan Proyek",
       done: hasCert,
       path: ROUTES.learning.project,
     },
     {
       step: 3,
-      title: "CV ATS & Interview",
-      subtitle: "Audit & simulasi AI",
+      title: "CV ATS & Simulasi",
+      subtitle: hasCert && hasSkills ? "Siap melamar" : "Susun CV & latihan tes",
+      ctaLabel: "Susun CV ATS",
       done: isCareerReady || (hasCert && hasSkills),
       path: ROUTES.career.cvBuilder,
     },
     {
       step: 4,
       title: "Lamar Kerja",
-      subtitle: "Cocokkan lowongan mitra",
+      subtitle: appliedCount > 0 ? `${appliedCount} lamaran terkirim` : "Cocokkan lowongan mitra",
+      ctaLabel: "Cari Lowongan",
       done: isCareerReady,
       path: ROUTES.career.jobs,
     },
   ];
 
   const currentIdx = steps.findIndex((s) => !s.done);
-  const activeStepNumber = currentIdx === -1 ? 4 : steps[currentIdx].step;
+  const currentStep = currentIdx === -1 ? steps[3] : steps[currentIdx];
+  const activeStepNumber = currentStep.step;
 
   return (
     <section
       aria-label="Alur Perjalanan Belajar hingga Kerja"
       className="bg-white dark:bg-[#111114] border border-zinc-200/90 dark:border-zinc-800/90 rounded-xl overflow-hidden"
     >
-      <div className="px-5 py-3 border-b border-zinc-200/70 dark:border-zinc-800/80 flex items-center justify-between gap-2">
-        <h2 className="font-display text-sm font-semibold text-zinc-950 dark:text-zinc-50">
-          Alur persiapan karier
-        </h2>
-        <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
-          Tahap{" "}
-          <span className="font-semibold text-emerald-700 dark:text-emerald-400">
-            {activeStepNumber}/4
-          </span>
-        </span>
+      <div className="px-5 py-3.5 border-b border-zinc-200/70 dark:border-zinc-800/80 flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <h2 className="font-display text-sm font-semibold text-zinc-950 dark:text-zinc-50">
+              Alur menuju siap kerja
+            </h2>
+            <span className="text-xs text-zinc-400">·</span>
+            <span className="text-xs text-zinc-500 dark:text-zinc-400 tabular-nums">
+              Tahap{" "}
+              <span className="font-semibold text-emerald-700 dark:text-emerald-400">
+                {activeStepNumber}/4
+              </span>
+            </span>
+          </div>
+          <p className="text-xs text-zinc-500 dark:text-zinc-400">
+            {currentIdx === -1
+              ? "Seluruh tahap dasar selesai. Pantau lamaran atau perdalam keahlian baru."
+              : `Langkah berikutnya: ${currentStep.title} — ${currentStep.subtitle.toLowerCase()}.`}
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => navigate(currentStep.path)}
+          className="h-8 px-3 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium inline-flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+        >
+          <span>{currentStep.ctaLabel}</span>
+          <ArrowRight className="w-3.5 h-3.5" />
+        </button>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-zinc-200/70 dark:divide-zinc-800/80">
@@ -101,8 +139,14 @@ export function CareerJourneyStepper({
                   <p className="text-xs font-semibold text-zinc-950 dark:text-zinc-100 truncate">
                     {item.title}
                   </p>
-                  <p className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
-                    {item.subtitle}
+                  <p
+                    className={`text-[11px] truncate ${
+                      isCurrent
+                        ? "text-emerald-700 dark:text-emerald-400 font-medium"
+                        : "text-zinc-500 dark:text-zinc-400"
+                    }`}
+                  >
+                    {isCurrent ? "Fokus saat ini" : item.subtitle}
                   </p>
                 </div>
               </div>

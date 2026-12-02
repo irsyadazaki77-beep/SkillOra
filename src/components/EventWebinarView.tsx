@@ -7,12 +7,12 @@ import {
   CheckCircle2,
   Users,
   Bell,
-  Sparkles,
   Zap,
 } from "lucide-react";
 import { communityApi } from "../api/apiClient";
 import { EventItem, Profile } from "../types";
 import { playSound } from "../utils/sound";
+import { SectionSubNav, COMMUNITY_SUB_NAV } from "./ui/SectionSubNav";
 import heroCampusImg from "../assets/images/hero_skillora_campus_1794974023605.jpg";
 import techImg from "../assets/images/course_tech_engineering_1794974031663.jpg";
 import bumnImg from "../assets/images/course_bumn_prep_1794974023438.jpg";
@@ -84,11 +84,12 @@ export function EventWebinarView({ onProfileUpdate, showToast }: EventWebinarVie
 
   return (
     <div className="w-full space-y-6 py-2">
-      {/* Hero Header */}
+      <SectionSubNav items={COMMUNITY_SUB_NAV} ariaLabel="Navigasi Komunitas" />
+
+      {/* Header */}
       <header className="space-y-1.5 border-b border-zinc-200 dark:border-zinc-800 pb-4">
-        <p className="text-xs font-mono uppercase tracking-wider text-emerald-600 dark:text-emerald-400 font-semibold flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5" />
-          Masterclass, Live Coding &amp; Talkshow HRD · 100% Gratis
+        <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
+          Komunitas · Masterclass &amp; Webinar Gratis
         </p>
         <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-zinc-950 dark:text-white">
           Agenda Event &amp; Webinar Eksklusif

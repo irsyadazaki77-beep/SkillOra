@@ -16,6 +16,7 @@ import { cvApi, jobApi } from "../api/apiClient";
 import { CvAtsFeedback, CvDocument, JobVacancy, Profile } from "../types";
 import { playSound } from "../utils/sound";
 import { SkilloraLogoIcon } from "./SkilloraLogo";
+import { SectionSubNav, CAREER_SUB_NAV } from "./ui/SectionSubNav";
 
 interface CvAtsBuilderViewProps {
   profile: Profile;
@@ -166,7 +167,7 @@ export function CvAtsBuilderView({ profile, jobs: propJobs, showToast }: CvAtsBu
       playSound("success");
       showToast?.(`Audit ATS selesai! Skor Kecocokan: ${result.atsScore}/100`, "success");
     } catch (err: any) {
-      showToast?.(err?.message || "Gagal melakukan audit ATS dengan Gemini AI.", "error");
+      showToast?.(err?.message || "Gagal melakukan audit ATS otomatis.", "error");
     } finally {
       setAnalyzing(false);
     }
@@ -188,6 +189,8 @@ export function CvAtsBuilderView({ profile, jobs: propJobs, showToast }: CvAtsBu
 
   return (
     <div className="space-y-6 pb-16 lg:pb-8">
+      <SectionSubNav items={CAREER_SUB_NAV} ariaLabel="Navigasi Persiapan Karier" />
+
       {/* Editorial Header */}
       <header className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 pb-5 border-b border-zinc-200/90 dark:border-zinc-800/90 print:hidden">
         <div className="space-y-1.5 max-w-2xl">

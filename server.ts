@@ -137,6 +137,7 @@ app.use("/__/auth", async (req, res) => {
       headers: forwardHeaders,
       body: bodyBuffer ? new Uint8Array(bodyBuffer) : undefined,
       redirect: "manual",
+      signal: AbortSignal.timeout(15000),
     });
 
     res.status(upstream.status);
@@ -363,6 +364,12 @@ async function startServer() {
 
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
+  process.on("unhandledRejection", (reason) => {
+    console.error("Unhandled promise rejection caught:", reason);
+  });
+  process.on("uncaughtException", (err) => {
+    console.error("Uncaught exception caught:", err);
+  });
 }
 
 if (!process.env.VITEST) {

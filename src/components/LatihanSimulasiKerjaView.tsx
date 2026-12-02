@@ -6,6 +6,7 @@ import { SimulasiTKDTab } from "./simulasi/SimulasiTKDTab";
 import { SimulasiSTARTab } from "./simulasi/SimulasiSTARTab";
 import { SimulasiKraepelinTab } from "./simulasi/SimulasiKraepelinTab";
 import { SimulasiTahapKerjaTab } from "./simulasi/SimulasiTahapKerjaTab";
+import { SectionSubNav, CAREER_SUB_NAV } from "./ui/SectionSubNav";
 
 interface LatihanSimulasiKerjaViewProps {
   profile: Profile;
@@ -53,6 +54,8 @@ export function LatihanSimulasiKerjaView({
 
   return (
     <div className="w-full space-y-6 pb-16 lg:pb-8">
+      <SectionSubNav items={CAREER_SUB_NAV} ariaLabel="Navigasi Persiapan Karier" />
+
       {/* Editorial Header */}
       <header className="space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 pb-5 border-b border-zinc-200/90 dark:border-zinc-800/90">

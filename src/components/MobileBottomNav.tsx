@@ -1,6 +1,6 @@
 import { Link, useLocation } from "react-router-dom";
 import { motion, AnimatePresence } from "motion/react";
-import { ArrowUp, LayoutDashboard, Terminal, BookOpen, Trophy, Briefcase } from "lucide-react";
+import { ArrowUp, LayoutDashboard, Terminal, BookOpen, Briefcase, Compass } from "lucide-react";
 import { ROUTES } from "../routes";
 
 interface MobileBottomNavProps {
@@ -10,13 +10,44 @@ interface MobileBottomNavProps {
 const MOBILE_TABS = [
   { id: ROUTES.learning.root, name: "Beranda", icon: LayoutDashboard },
   { id: ROUTES.learning.catalog, name: "Kursus", icon: BookOpen },
-  { id: ROUTES.lab.root, name: "Lab", icon: Terminal },
-  { id: ROUTES.arena.root, name: "Arena", icon: Trophy },
+  { id: ROUTES.lab.root, name: "Praktik", icon: Terminal },
   { id: ROUTES.career.jobs, name: "Karier", icon: Briefcase },
+  { id: "/jelajahi", name: "Menu", icon: Compass },
 ];
 
 export function MobileBottomNav({ showScrollTop }: MobileBottomNavProps) {
   const location = useLocation();
+
+  const isTabActive = (tabId: string) => {
+    const p = location.pathname;
+    if (tabId === ROUTES.learning.root) {
+      return p === "/" || p === ROUTES.learning.root;
+    }
+    if (tabId === ROUTES.learning.catalog) {
+      return (
+        p.startsWith("/belajar/katalog") ||
+        p.startsWith("/belajar/kursus") ||
+        p.startsWith("/belajar/lms") ||
+        p.startsWith("/belajar/proyek")
+      );
+    }
+    if (tabId === ROUTES.lab.root) {
+      return p.startsWith("/lab") || p.startsWith("/arena") || p.startsWith("/belajar/latihan");
+    }
+    if (tabId === ROUTES.career.jobs) {
+      return p.startsWith("/karier");
+    }
+    if (tabId === "/jelajahi") {
+      return (
+        p === "/jelajahi" ||
+        p.startsWith("/komunitas") ||
+        p.startsWith("/profil") ||
+        p === "/faq" ||
+        p === "/pusat-upgrade"
+      );
+    }
+    return p.startsWith(tabId);
+  };
 
   return (
     <>
@@ -45,13 +76,7 @@ export function MobileBottomNav({ showScrollTop }: MobileBottomNavProps) {
         <div className="flex justify-around items-center max-w-md mx-auto">
           {MOBILE_TABS.map((tab) => {
             const Icon = tab.icon;
-            const isActive =
-              tab.id === ROUTES.learning.catalog
-                ? location.pathname.startsWith("/belajar/katalog") ||
-                  location.pathname.startsWith("/belajar/kursus")
-                : tab.id === ROUTES.learning.root
-                ? location.pathname === "/" || location.pathname === ROUTES.learning.root
-                : location.pathname.startsWith(tab.id);
+            const isActive = isTabActive(tab.id);
 
             return (
               <Link

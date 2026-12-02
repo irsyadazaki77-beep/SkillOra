@@ -4,7 +4,7 @@ import { CandidatePipeline, JobVacancy, Profile } from "../../../types";
 import { JobSearchFilter } from "../components/JobSearchFilter";
 import { JobCard } from "../components/JobCard";
 import { JobDetailModal } from "../components/JobDetailModal";
-import { Briefcase, Bookmark, Layers, AlertCircle, FileText, Mic, Brain, Globe, GraduationCap, Mail, Calendar, Check, X } from "lucide-react";
+import { Briefcase, Bookmark, Layers, AlertCircle, FileText, Mic, Globe, GraduationCap, Mail, Calendar, Check, X } from "lucide-react";
 import { playSound } from "../../../utils/sound";
 import { jobApi } from "../../../api/apiClient";
 import { EmptyState } from "../../../components/EmptyState";
@@ -15,6 +15,7 @@ import {
   PortfolioSettingsPanel,
   CampusHubPanel,
 } from "../../../components/CareerHubExpansion";
+import { SectionSubNav, CAREER_SUB_NAV } from "../../../components/ui/SectionSubNav";
 
 interface CareerViewProps {
   jobs: JobVacancy[];
@@ -189,17 +190,19 @@ export function CareerView({
 
   return (
     <div className="space-y-6 w-full pb-16 lg:pb-8">
+      <SectionSubNav items={CAREER_SUB_NAV} ariaLabel="Navigasi Persiapan Karier" />
+
       {/* Editorial Career Header */}
       <header className="flex flex-col lg:flex-row justify-between items-start lg:items-end gap-5 pb-5 border-b border-zinc-200/90 dark:border-zinc-800/90">
         <div className="space-y-1.5 max-w-2xl">
           <p className="text-xs font-medium text-emerald-700 dark:text-emerald-400">
-            Karier, Talent Match &amp; Ekosistem Kampus
+            Persiapan karier · Bursa &amp; portofolio
           </p>
-          <h1 className="font-display text-2xl sm:text-3xl font-semibold text-zinc-950 dark:text-zinc-50 tracking-tight">
+          <h1 className="font-display text-2xl sm:text-[28px] font-bold text-zinc-950 dark:text-zinc-50 tracking-tight">
             Konversi Skill Terverifikasi Menjadi Tawaran Kerja
           </h1>
-          <p className="text-sm text-zinc-600 dark:text-zinc-400 leading-relaxed">
-            Cocokkan skor lab &amp; sertifikat Anda dengan lowongan mitra, kelola Portofolio Publik, dan gabung cohort kampus.
+          <p className="text-sm text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            Cocokkan skor lab &amp; sertifikat Anda dengan lowongan mitra, kelola Portofolio Publik, dan pantau status lamaran HRD.
           </p>
         </div>
 
@@ -210,15 +213,7 @@ export function CareerView({
             className="h-9 px-3.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <FileText className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            CV ATS Builder
-          </button>
-          <button
-            type="button"
-            onClick={() => navigate(ROUTES.career.adaptive)}
-            className="h-9 px-3.5 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#111114] hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-800 dark:text-zinc-200 text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
-          >
-            <Brain className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            Asesmen Adaptif
+            Susun CV ATS
           </button>
           <button
             type="button"
@@ -226,7 +221,7 @@ export function CareerView({
             className="h-9 px-3.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-medium flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
           >
             <Mic className="w-3.5 h-3.5" />
-            Mock Interview Suara
+            Latihan Wawancara
           </button>
         </div>
       </header>

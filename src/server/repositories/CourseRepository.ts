@@ -78,7 +78,6 @@ function mapDbCourseToFrontend(
       completed: completedLessonIds.has(les.id),
       estimatedMinutes: les.estimatedMinutes || 15,
       videoUrl: les.videoUrl || undefined,
-      notes: les.contentMarkdown || undefined,
       contentBlocks: splitMarkdownIntoBlocks(les.lessonId, les.contentMarkdown),
       questions: Array.isArray(les.questionsData) ? les.questionsData : [],
       inlineChecks: Array.isArray(les.inlineChecks) ? les.inlineChecks : [],
@@ -87,11 +86,67 @@ function mapDbCourseToFrontend(
   };
 }
 
-export class CourseRepository {
-  static async getCourses(dbUserId: number, includeDrafts = false) {
-    await ensureSeeded();
+type FrontendCourse = ReturnType<typeof mapDbCourseToFrontend>;
 
-    const [progressList, userEnrollments, countRows, dbCourses] = await Promise.all([
+const CATALOG_CACHE_TTL_MS = 60_000;
+let cachedCatalog: { expiresAt: number; courses: FrontendCourse[]; enrollmentCounts: Map<number, number> } | null = null;
+let inflightCatalogPromise: Promise<{ courses: FrontendCourse[]; enrollmentCounts: Map<number, number> }> | null = null;
+
+export class CourseRepository {
+  static invalidateCatalogCache() {
+    cachedCatalog = null;
+  }
+
+  private static async getCachedBaseCatalog() {
+    const now = Date.now();
+    if (cachedCatalog && cachedCatalog.expiresAt > now) {
+      return { courses: cachedCatalog.courses, enrollmentCounts: cachedCatalog.enrollmentCounts };
+    }
+    if (inflightCatalogPromise) {
+      return inflightCatalogPromise;
+    }
+
+    inflightCatalogPromise = (async () => {
+      await ensureSeeded();
+      const [countRows, dbCourses] = await Promise.all([
+        db
+          .select({
+            courseId: courseEnrollments.courseId,
+            total: sql<number>`count(*)::int`,
+          })
+          .from(courseEnrollments)
+          .groupBy(courseEnrollments.courseId),
+        db.query.courses.findMany({
+          with: { lessons: true },
+          orderBy: [desc(courses.id)],
+        }),
+      ]);
+
+      const enrollmentCounts = new Map<number, number>(
+        countRows.map((row) => [row.courseId, Number(row.total) || 0])
+      );
+
+      // Pre-compute static frontend shapes once per TTL to avoid repeated regex markdown splitting
+      const prebuiltCourses: FrontendCourse[] = dbCourses.map((c) =>
+        mapDbCourseToFrontend(c, new Set(), new Set(), enrollmentCounts)
+      );
+
+      cachedCatalog = {
+        expiresAt: Date.now() + CATALOG_CACHE_TTL_MS,
+        courses: prebuiltCourses,
+        enrollmentCounts,
+      };
+      return { courses: prebuiltCourses, enrollmentCounts };
+    })().finally(() => {
+      inflightCatalogPromise = null;
+    });
+
+    return inflightCatalogPromise;
+  }
+
+  static async getCourses(dbUserId: number, includeDrafts = false): Promise<FrontendCourse[]> {
+    const [{ courses: baseCourses }, progressList, userEnrollments] = await Promise.all([
+      CourseRepository.getCachedBaseCatalog(),
       dbUserId > 0
         ? db
             .select({ lessonId: userProgress.lessonId })
@@ -104,29 +159,20 @@ export class CourseRepository {
             .from(courseEnrollments)
             .where(eq(courseEnrollments.userId, dbUserId))
         : Promise.resolve([]),
-      db
-        .select({
-          courseId: courseEnrollments.courseId,
-          total: sql<number>`count(*)::int`,
-        })
-        .from(courseEnrollments)
-        .groupBy(courseEnrollments.courseId),
-      db.query.courses.findMany({
-        with: { lessons: true },
-        orderBy: [desc(courses.id)],
-      }),
     ]);
 
     const completedLessonIds = new Set(progressList.map((p) => p.lessonId));
     const enrolledCourseIds = new Set(userEnrollments.map((e) => e.courseId));
-    const enrollmentCounts = new Map<number, number>(
-      countRows.map((row) => [row.courseId, Number(row.total) || 0])
-    );
 
-    const filtered = includeDrafts ? dbCourses : dbCourses.filter((c) => c.status !== "draft");
-    return filtered.map((c) =>
-      mapDbCourseToFrontend(c, completedLessonIds, enrolledCourseIds, enrollmentCounts)
-    );
+    const filtered = includeDrafts ? baseCourses : baseCourses.filter((c) => c.status !== "draft");
+    return filtered.map((c) => ({
+      ...c,
+      isEnrolled: enrolledCourseIds.has(c.dbId),
+      lessons: c.lessons.map((les) => ({
+        ...les,
+        completed: completedLessonIds.has(les.dbId),
+      })),
+    }));
   }
 
   static async enrollCourse(dbUserId: number, courseIdStr: string) {
@@ -148,6 +194,7 @@ export class CourseRepository {
         .insert(courseEnrollments)
         .values({ userId: dbUserId, courseId: course.id })
         .onConflictDoNothing();
+      CourseRepository.invalidateCatalogCache();
     }
 
     const [countRow] = await db
@@ -262,6 +309,7 @@ export class CourseRepository {
       });
     }
 
+    CourseRepository.invalidateCatalogCache();
     const full = await db.query.courses.findFirst({
       where: eq(courses.id, created.id),
       with: { lessons: true },
@@ -274,6 +322,7 @@ export class CourseRepository {
     if (!existing) throw new Error("Kursus tidak ditemukan.");
 
     await db.update(courses).set(updates).where(eq(courses.id, existing.id));
+    CourseRepository.invalidateCatalogCache();
     const full = await db.query.courses.findFirst({
       where: eq(courses.id, existing.id),
       with: { lessons: true },
@@ -285,6 +334,7 @@ export class CourseRepository {
     const existing = await db.query.courses.findFirst({ where: eq(courses.courseId, courseIdStr) });
     if (!existing) throw new Error("Kursus tidak ditemukan.");
     await db.delete(courses).where(eq(courses.id, existing.id));
+    CourseRepository.invalidateCatalogCache();
     return { deleted: true, courseId: courseIdStr };
   }
 
@@ -336,6 +386,7 @@ export class CourseRepository {
       flashcards: Array.isArray(data.flashcards) ? data.flashcards : [],
     });
 
+    CourseRepository.invalidateCatalogCache();
     const full = await db.query.courses.findFirst({
       where: eq(courses.id, existing.id),
       with: { lessons: true },
@@ -502,6 +553,7 @@ export class CourseRepository {
     }
 
     await db.update(lessons).set(updates).where(eq(lessons.id, existingLesson.id));
+    CourseRepository.invalidateCatalogCache();
 
     const full = await db.query.courses.findFirst({
       where: eq(courses.id, existingCourse.id),
@@ -522,6 +574,7 @@ export class CourseRepository {
     if (!existingLesson) throw new Error("Modul tidak ditemukan.");
 
     await db.delete(lessons).where(eq(lessons.id, existingLesson.id));
+    CourseRepository.invalidateCatalogCache();
 
     const remaining = await db
       .select()
@@ -604,6 +657,10 @@ export class CourseRepository {
         .insert(courseEnrollments)
         .values({ userId: dbUserId, courseId: link.courseId })
         .onConflictDoNothing();
+    }
+
+    if (links.length > 0) {
+      CourseRepository.invalidateCatalogCache();
     }
 
     return {
